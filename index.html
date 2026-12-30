@@ -10,6 +10,8 @@
   --soft: #F8E8F0; --muted: #9A8FA8;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* Prevent double-tap zoom while retaining pinch zoom for accessibility. */
+html, body, button, #cat { touch-action: manipulation; }
 html, body {
   margin: 0; padding: 0; background: var(--bg); color: var(--ink);
   font-family: -apple-system, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
