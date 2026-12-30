@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: shuya-pet-sync
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: node --check sync/server.mjs && node sync/room.test.mjs
+    startCommand: node sync/server.mjs
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: "24.24.0"
+      - key: GUEST_SESSION_SECRET
+        generateValue: true

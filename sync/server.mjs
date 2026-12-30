@@ -1,0 +1,50 @@
+import http from 'node:http';
+import {readFileSync} from 'node:fs';
+import {createHash,randomBytes} from 'node:crypto';
+import {isIP} from 'node:net';
+import room from './room.mjs';
+
+// This is the existing public browser key, never an Admin SDK key.
+const index=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const webKey=process.env.FIREBASE_WEB_KEY || index.match(/apiKey:\s*"([^"]+)"/)?.[1];
+if(!webKey || !index.includes('li-shuya-couple')) throw Error('Missing web configuration');
+const seed=process.env.GUEST_SESSION_SECRET;
+if(process.env.RENDER && (!seed || seed.length<32)) throw Error('Provide a random guest session secret');
+const env={
+  FIREBASE_WEB_KEY:webKey,
+  TICKET_KEY:seed?createHash('sha256').update(seed).digest('base64'):randomBytes(32).toString('base64')
+};
+const server=http.createServer(async(req,res)=>{
+  const end=(status,message='')=>{ res.writeHead(status,{'Content-Type':'text/plain;charset=utf-8','Cache-Control':'no-store'});res.end(message); };
+  try {
+    if(req.url==='/healthz' && (req.method==='GET'||req.method==='HEAD')) return end(200,'ok');
+    if(req.url!=='/'&&req.url!=='/v1/pet')return end(404);
+    if(req.url==='/' ? req.method!=='GET' : !['OPTIONS','POST'].includes(req.method))return end(405);
+    if(Number(req.headers['content-length']||0)>6144)return end(413);
+    const chunks=[];
+    let size=0;
+    for await(const chunk of req) {
+      if((size+=chunk.length)>6144)return end(413);
+      chunks.push(chunk);
+    }
+    const headers=new Headers();
+    if(req.headers.origin)headers.set('Origin',req.headers.origin);
+    if(req.headers['content-type'])headers.set('Content-Type',req.headers['content-type']);
+    const forwarded=String(req.headers['x-forwarded-for']||'').split(',').pop().trim();
+    const source=process.env.RENDER && isIP(forwarded)?forwarded:req.socket.remoteAddress;
+    if(source) headers.set('CF-Connecting-IP',source);
+    const request=new Request('https://pet.internal'+req.url,{
+      method:req.method,headers,body:req.method==='POST'?Buffer.concat(chunks):undefined
+    });
+    const response=await room.fetch(request,env);
+    res.writeHead(response.status,Object.fromEntries(response.headers.entries()));
+    res.end(new Uint8Array(await response.arrayBuffer()));
+  } catch {
+    if(!res.headersSent) end(503,'Service unavailable');
+    else res.end();
+  }
+});
+server.headersTimeout=10000;
+server.requestTimeout=20000;
+server.listen(Number(process.env.PORT || 10000),process.env.RENDER ? '0.0.0.0' : '127.0.0.1');
+process.on('SIGTERM',()=>server.close());

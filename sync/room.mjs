@@ -1,0 +1,165 @@
+// A narrow, anonymous guest client for a single existing public Firestore room.
+// The same Firestore rules apply here and in the GitHub Pages Web SDK client.
+const ORIGIN = 'https://xiaoerdeku.github.io';
+const DOC = 'https://firestore.googleapis.com/v1/projects/li-shuya-couple/databases/(default)/documents/rooms/SHUYA_PUBLIC';
+const acts = {
+  feed: ['喂了淑雅一顿饭', 30, 6, 0],
+  play: ['陪淑雅玩了逗猫棒', -5, 25, -12],
+  pat:  ['摸了摸淑雅', 0, 10, 0],
+  sleep:['哄淑雅睡了一觉', 0, 4, 45]
+};
+const clamp = x => Math.min(100, Math.max(0, Math.round(x)));
+const bad = (code, status=400) => Object.assign(new Error(code), {status});
+const binary = str => Uint8Array.from(atob(str), c => c.charCodeAt(0));
+const utf8 = new TextEncoder();
+const asBase64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+async function ticketKey(env) {
+  return crypto.subtle.importKey('raw',binary(env.TICKET_KEY),'AES-GCM',false,['encrypt','decrypt']);
+}
+async function seal(env, session) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({name:'AES-GCM',iv},await ticketKey(env),utf8.encode(JSON.stringify(session)));
+  return asBase64(iv) + asBase64(encrypted);
+}
+async function openTicket(env, ticket) {
+  try {
+    if(typeof ticket !== 'string' || ticket.length > 5200) return null;
+    const plain = await crypto.subtle.decrypt({name:'AES-GCM',iv:binary(ticket.slice(0,16))},await ticketKey(env),binary(ticket.slice(16)));
+    return JSON.parse(new TextDecoder().decode(plain));
+  } catch { return null; }
+}
+async function upstream(url, options) {
+  const abort = new AbortController();
+  const timer = setTimeout(()=>abort.abort(),6500);
+  try {
+    const res = await fetch(url,{...options,signal:abort.signal,redirect:'error'});
+    const body = await res.json();
+    return {ok:res.ok,status:res.status,body};
+  } finally { clearTimeout(timer); }
+}
+// One Firebase anonymous session per visitor. Never send a raw ID or refresh token to the page.
+async function guest(env, ticket, writing) {
+  const session = ticket ? await openTicket(env, ticket) : null;
+  if(session && session.expires > Date.now()+60000) return {id:session.id};
+  if(!session && (writing || ticket)) throw bad('session',401);
+  const key = encodeURIComponent(env.FIREBASE_WEB_KEY);
+  const renew = !!session;
+  const auth = await upstream(renew ? 'https://securetoken.googleapis.com/v1/token?key='+key :
+      'https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+key, {
+    method:'POST',headers:{'Content-Type':renew?'application/x-www-form-urlencoded':'application/json'},
+    body:renew?new URLSearchParams({grant_type:'refresh_token',refresh_token:session.refresh}).toString():JSON.stringify({returnSecureToken:true})
+  });
+  if(!auth.ok) throw bad(renew && auth.status===400?'session':'login',renew && auth.status===400?401:503);
+  const a=auth.body;
+  const id=a.idToken || a.id_token, refresh=a.refreshToken || a.refresh_token;
+  if(!id || !refresh) throw bad('login',503);
+  const expires=Date.now() + Number(a.expiresIn || a.expires_in || 3600)*1000;
+  return {id,ticket:await seal(env,{id,refresh,expires})};
+}
+const integer = n=>({integerValue:String(n)});
+function encode(p) {
+  const fields = {};
+  for(const key of ['born','seen','full','mood','energy']) fields[key] = integer(p[key]);
+  fields.log = {arrayValue:{values:p.log.map(({t,text})=>({mapValue:{fields:{t:{stringValue:t},text:{stringValue:text}}}}))}};
+  return {fields};
+}
+function decode(d) {
+  const f=d.fields, p={};
+  for(const key of ['born','seen','full','mood','energy']) {
+    p[key]=Number(f[key].integerValue);
+    if(!Number.isSafeInteger(p[key])) throw bad('room',502);
+  }
+  p.log=(f.log.arrayValue.values||[]).slice(0,50).map(v=>{
+    const row=v.mapValue.fields;
+    return {t:row.t.stringValue,text:row.text.stringValue};
+  });
+  return p;
+}
+function care(p, input) {
+  const now=Date.now(), h=Math.max(0,(now-p.seen)/3600000);
+  const full=clamp(p.full-1.2*h), mood=clamp(p.mood-0.8*h), energy=clamp(p.energy+2*h);
+  const {action,name}=input;
+  if((action==='feed' && full>=98) || (action==='play' && energy<15) || (action==='sleep' && energy>85))
+    throw bad('changed',409);
+  const [line,df,dm,de]=acts[action];
+  const t=new Date(now+8*3600000).toISOString().slice(11,16);
+  const log=[{t,text:name+' '+line},...p.log].slice(0,50);
+  return {born:p.born,seen:now,full:clamp(full+df),mood:clamp(mood+dm),energy:clamp(energy+de),log};
+}
+async function room(id,input) {
+  const headers={Authorization:'Bearer '+id,'Content-Type':'application/json'};
+  for(let attempt=0;attempt<3;attempt++) {
+    const read=await upstream(DOC,{method:'GET',headers});
+    if(!read.ok) throw bad(read.status===401?'session':'read',read.status===401?401:503);
+    const pet=decode(read.body);
+    if(input.op==='read') return pet;
+    // Only retry definite conflicts. A timeout could have occurred after a successful write.
+    const version=read.body.updateTime;
+    if(!version) throw bad('read',503);
+    const patch=await upstream(DOC+'?currentDocument.updateTime='+encodeURIComponent(version),{
+      method:'PATCH',headers,body:JSON.stringify(encode(care(pet,input)))
+    });
+    if(patch.ok) return decode(patch.body);
+    if(patch.status===401) throw bad('session',401);
+    if(!['ABORTED','FAILED_PRECONDITION'].includes(patch.body?.error?.status)) throw bad('write',503);
+  }
+  throw bad('conflict',409);
+}
+const rates = new Map();
+function checkRate(request,kind) {
+  // Best-effort per-isolate burst guard. Do not log IPs or names.
+  const ip=request.headers.get('CF-Connecting-IP')||'shared';
+  const now=Date.now(), key=kind+ip;
+  const limit=kind==='login'?10:kind==='care'?60:100;
+  if(rates.size>1500) rates.clear();
+  let item = rates.get(key);
+  if(!item || now>=item.until) {item={n:0,until:now+60000};rates.set(key,item);}
+  if(++item.n>limit) throw bad('busy',429);
+}
+async function inputFor(req) {
+  if(!req.body||!/^text\/plain(?:;|$)/i.test(req.headers.get('content-type')||'')) throw bad('input');
+  const reader=req.body.getReader();
+  let length=0, str='';
+  const decoder=new TextDecoder();
+  for(;;) {
+    const {done,value}=await reader.read();
+    if(done)break;
+    if((length+=value.byteLength)>6144) {await reader.cancel();throw bad('input',413);}
+    str+=decoder.decode(value,{stream:true});
+  }
+  let input;
+  try {input=JSON.parse(str+decoder.decode());} catch {throw bad('input');}
+  if(!input||!['read','care'].includes(input.op)||Object.keys(input).some(k=>!['op','name','action','ticket'].includes(k))) throw bad('input');
+  if(input.ticket!==undefined && (typeof input.ticket!=='string'||input.ticket.length>5200))throw bad('input');
+  if(input.op==='care') {
+    if(typeof input.action!=='string' || !Object.prototype.hasOwnProperty.call(acts,input.action) ||
+       typeof input.name!=='string' || !input.name.trim() || input.name.length>20 ||
+       /[\x00-\x1f\x7f\u2028\u2029]/u.test(input.name))throw bad('input');
+    input.name=input.name.trim();
+  }
+  return input;
+}
+const HOME = '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>淑雅的小窝 · 共养同步</title><style>body{margin:0;min-height:100svh;display:grid;place-content:center;text-align:center;background:#fdf3f7;color:#4a3f55;font:16px/1.7 system-ui}main{max-width:23rem;padding:24px}h1{font-size:1.35rem}a{display:inline-block;padding:10px 22px;border-radius:24px;background:#984169;color:white;font-weight:600;text-decoration:none}svg{width:100px}</style><main><svg viewBox="0 0 100 90" fill="#fffaf5" stroke="#756179" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M16 38 17 10Q18 5 37 23Q50 19 63 23Q82 5 83 10L84 38C107 96 -7 96 16 38Z"/><path d="M28 48q4-7 9 0m26 0q4-7 9 0M44 55q5 7 6 0 3 7 6 0"/><path d="M23 56h8m38 0h8" stroke="#f5a7b8" stroke-width="5"/></svg><h1>淑雅的小窝</h1><p>这里是公共小窝的备用同步服务。回到养猫页面，看到「公共共养中」就能一起照顾淑雅了。</p><a href="https://xiaoerdeku.github.io/li-shuya/">回到小窝</a></main></html>';
+export default {
+  async fetch(req,env) {
+    const url = new URL(req.url);
+    const headers={'Cache-Control':'no-store','Vary':'Origin','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
+    if(url.pathname==='/' && req.method==='GET')return new Response(HOME,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
+    const origin=req.headers.get('Origin');
+    if(origin!==ORIGIN && origin!==url.origin) return new Response('Forbidden',{status:403,headers});
+    headers['Access-Control-Allow-Origin']=origin;
+    const reply=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
+    if(url.pathname!=='/v1/pet'||url.search)return reply({error:'route'},404);
+    if(req.method==='OPTIONS')return new Response(null,{status:204,headers:{...headers,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type'}});
+    if(req.method!=='POST')return reply({error:'method'},405);
+    try {
+      const input=await inputFor(req);
+      checkRate(req,input.op);
+      if(!input.ticket) checkRate(req,'login');
+      const auth=await guest(env,input.ticket,input.op==='care');
+      const pet=await room(auth.id,input);
+      return reply({pet,ticket:auth.ticket});
+    }catch(e){return e.status && e.status>=400 && e.status<=599 ? reply({error:e.message},e.status) : reply({error:'connection'},503);}
+  }
+};
+
