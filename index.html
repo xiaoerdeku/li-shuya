@@ -10,8 +10,6 @@
   --soft: #F8E8F0; --muted: #9A8FA8;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-/* Prevent double-tap zoom while retaining pinch zoom for accessibility. */
-html, body, button, #cat { touch-action: manipulation; }
 html, body {
   margin: 0; padding: 0; background: var(--bg); color: var(--ink);
   font-family: -apple-system, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -48,6 +46,11 @@ svg { max-width: 100%; touch-action: manipulation; }
   border-radius: 14px; font-size: 15px; text-align: center; max-width: 90%;
   box-shadow: 0 2px 10px rgba(0,0,0,.06);
 }
+.coop-bar {
+  margin-top: 8px; padding: 6px 14px; background: var(--card); border-radius: 999px;
+  font-size: 12px; color: var(--muted); border: 1.5px solid var(--pink);
+}
+.coop-bar b { color: var(--pink-dark); letter-spacing: 1px; }
 .nameplate { margin-top: 10px; font-size: 13px; color: var(--muted); }
 .nameplate b { color: var(--ink); font-size: 17px; margin-right: 6px; }
 
@@ -125,6 +128,7 @@ svg { max-width: 100%; touch-action: manipulation; }
       </g>
     </svg></div>
     <div class="floor"></div>
+    <div class="coop-bar" id="coop-bar" style="display:none"></div>
     <div class="nameplate"><b>李淑雅</b><span id="days">陪伴第 1 天</span></div>
     <div class="speech" id="speech">你好呀，我是李淑雅～</div>
   </div>
@@ -144,18 +148,110 @@ svg { max-width: 100%; touch-action: manipulation; }
 <div class="bottom"><div class="bottom-inner">
   <div class="days-pill" id="pill">🐱 0 条日记</div>
   <div style="display:flex;gap:8px">
+    <button class="regen-btn" id="btn-coop">共养</button>
     <button class="regen-btn" id="btn-reset">重新养</button>
     <button class="sound-btn" id="btn-sound">🔊</button>
   </div>
 </div></div>
 
-<script>
+<script type="module">
 'use strict';
+/* ===== firebase-config ===== */
+// Firebase 配置（li-shuya-couple 项目）
+const firebaseConfig = {
+  apiKey: "AIzaSyDVk-w1KwDFRzi_7nn_3aXEI84CiAP98k8",
+  authDomain: "li-shuya-couple.firebaseapp.com",
+  projectId: "li-shuya-couple",
+  storageBucket: "li-shuya-couple.firebasestorage.app",
+  messagingSenderId: "553070129770",
+  appId: "1:553070129770:web:2802999561a72700ae9013"
+};
+
+/* ===== firebase loader ===== */
+let _fb = null, _fs = null;
+async function loadFirebase() {
+  const appMod = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js');
+  const fsMod = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
+  _fb = appMod; _fs = fsMod;
+}
+
+/* ===== cloud ===== */
+// 共养版核心：云端同一只淑雅 (Firebase Firestore)
+// 结构：rooms/{code} 文档 { born, seen, full, mood, energy, log[], members{} }
+
+
+
+
+let app = null;
+let db = null;
+let roomRef = null;
+let unsub = null;
+let onChangeCb = null;
+let pending = {}; // debounce writes
+
+// CONFIG 由页面注入（firebase-config.js）
+async function init(config) {
+  await loadFirebase();
+  app = _fb.initializeApp(config);
+  db = _fs.getFirestore(app);
+}
+
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function makeCode() {
+  let s = '';
+  for (let i = 0; i < 6; i++) s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  return s;
+}
+
+async function createRoom(pet) {
+  const code = makeCode();
+  roomRef = _fs.doc(db, 'rooms', code);
+  await _fs.setDoc(roomRef, { ...pet, log: pet.log || [], createdAt: _fs.serverTimestamp() });
+  return code;
+}
+
+async function joinRoom(code) {
+  code = (code || '').trim().toUpperCase();
+  if (!/^[A-Z2-9]{6}$/.test(code)) throw new Error('房间码格式不对');
+  roomRef = _fs.doc(db, 'rooms', code);
+  const snap = await _fs.getDoc(roomRef);
+  if (!snap.exists()) throw new Error('找不到这个房间，检查一下房间码？');
+  return snap.data();
+}
+
+function watch(cb) {
+  onChangeCb = cb;
+  if (unsub) unsub();
+  unsub = _fs.onSnapshot(roomRef, (snap) => {
+    if (snap.exists()) onChangeCb(snap.data());
+  });
+}
+
+function stopWatch() {
+  if (unsub) { unsub(); unsub = null; }
+}
+
+// 只更新数值字段，日志追加由本地先乐观更新，云端为准
+function push(pet) {
+  if (!roomRef) return;
+  const data = {
+    born: pet.born, seen: Date.now(),
+    full: pet.full, mood: pet.mood, energy: pet.energy,
+    log: (pet.log || []).slice(0, 50),
+  };
+  clearTimeout(pending.t);
+  pending.t = setTimeout(async () => {
+    try { await _fs.updateDoc(roomRef, data); }
+    catch (e) { try { await _fs.setDoc(roomRef, data, { merge: true }); } catch {} }
+  }, 400);
+}
+
+
 const HOUR = 3600 * 1000, KEY = 'shuya.pet.v1';
 const $ = (id) => document.getElementById(id);
-const clamp = (v) => Math.max(0, Math.min(100, v));
+const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const stamp = () => { const d = new Date(); return d.toLocaleDateString('zh-CN') + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
+const stamp = () => { const d = new Date(); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
 
 // ---------- data (localStorage) ----------
 function readPet() {
@@ -163,18 +259,15 @@ function readPet() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
   if (!saved) return { born: now, seen: now, full: 80, mood: 80, energy: 80, log: [] };
-  return advance(saved, now);
+  const away = Math.max(0, (now - (saved.seen || now)) / HOUR);
+  return { ...saved, seen: now,
+    full: clamp(saved.full - away * 1.2),
+    mood: clamp(saved.mood - away * 0.8),
+    energy: clamp(saved.energy + away * 2) };
 }
-function advance(state, now = Date.now()) {
-  const away = Math.max(0, (now - (state.seen || now)) / HOUR);
-  return { ...state, seen: now,
-    full: clamp(state.full - away * 1.2),
-    mood: clamp(state.mood - away * 0.8),
-    energy: clamp(state.energy + away * 2) };
-}
-function tick() { pet = advance(pet); }
 let pet = readPet();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(pet)); } catch {} }
+function syncUp() { if (cloud && coop) push(pet); }
 
 // ---------- sound ----------
 let ctx, soundOn = true;
@@ -214,7 +307,7 @@ const FUR='#FDFBF7', EDGE='#8D8299', EAR='#B9AEC7', EYE='#4A3F55', BOW='#F58BB8'
 let face = 'idle';
 function catSVG(mood, pat) {
   const happy = mood==='happy', sad = mood==='sad', eating = mood==='eating', excited = mood==='excited';
-  const closed = happy || eating || mood === 'sleep' || excited;
+  const closed = happy || eating;
   const eyes = closed
     ? `<path d="${happy||excited?'M68 62 Q76 52 84 62':'M68 60 Q76 66 84 60'}" fill="none" stroke="${EYE}" stroke-width="3.5" stroke-linecap="round"/>
        <path d="${happy||excited?'M116 62 Q124 52 132 62':'M116 60 Q124 66 132 60'}" fill="none" stroke="${EYE}" stroke-width="3.5" stroke-linecap="round"/>`
@@ -263,14 +356,47 @@ function catSVG(mood, pat) {
   </svg>`;
 }
 
+// ---------- coop ----------
+const COOP_KEY = 'shuya.coop.v1';
+let coop = null;
+try { coop = JSON.parse(localStorage.getItem(COOP_KEY)); } catch {}
+let myName = '';
+try { myName = localStorage.getItem('shuya.me') || ''; } catch {}
+let cloud = false;
+
+function coopBanner() {
+  const el = $('coop-bar');
+  if (coop && coop.code) {
+    el.innerHTML = '双人共养中 · 房间码 <b>' + coop.code + '</b>' + (myName ? ' · ' + myName : '');
+    el.style.display = 'block';
+  } else el.style.display = 'none';
+}
+
+async function tryCloud() {
+  try {
+    await init(firebaseConfig);
+    cloud = true;
+    if (coop && coop.code) {
+      joinRoom(coop.code).then((remote) => {
+        pet = remote; save(); render(); coopBanner();
+        watch((data) => {
+          const mine = JSON.stringify({ full: pet.full, mood: pet.mood, energy: pet.energy, logLen: pet.log.length });
+          pet = { ...pet, ...data };
+          const nowMine = JSON.stringify({ full: pet.full, mood: pet.mood, energy: pet.energy, logLen: pet.log.length });
+          if (mine !== nowMine) { render(); }
+        });
+      }).catch((e) => say(e.message || '连接云端失败，现在是单机模式'));
+    }
+  } catch (e) { console.error(e); }
+}
+
 // ---------- ui ----------
 function render() {
-  $('cat').innerHTML = catSVG(face, patting);
-  $('bar-full').firstElementChild.style.width = pet.full + '%';
+  $('cat').innerHTML = catSVG(face, patting);  $('bar-full').firstElementChild.style.width = pet.full + '%';
   $('bar-mood').firstElementChild.style.width = pet.mood + '%';
   $('bar-energy').firstElementChild.style.width = pet.energy + '%';
   for (const id of ['bar-full','bar-mood','bar-energy']) {
-    const v = parseFloat($(id).firstElementChild.style.width);
+    const v = parseInt($(id).firstElementChild.style.width);
     $(id).classList.toggle('low', v < 25);
   }
   const days = Math.max(1, Math.floor((Date.now() - pet.born) / (24*HOUR)) + 1);
@@ -282,7 +408,9 @@ function render() {
   $('btn-sound').textContent = soundOn ? '🔊' : '🔇';
 }
 function say(text) { $('speech').textContent = text; }
-function addLog(text) { pet.log = [{ t: stamp(), text }, ...pet.log].slice(0, 50); save(); render(); }
+function addLog(text) {
+  pet.log = [{ t: stamp(), text: (myName ? myName + ' ' : '') + text }, ...pet.log].slice(0, 50); save(); push(pet);
+}
 let faceTimer, patting = false;
 function flashFace(m, ms, line) {
   face = m; if (line) say(line); render();
@@ -300,39 +428,34 @@ const moodOf = () => pet.full < 25 ? 'hungry' : pet.mood < 25 ? 'lonely' : pet.e
 
 // actions
 $('btn-feed').onclick = () => {
-  tick(); save();
   if (pet.full >= 98) { flashFace('sad', 1600, '淑雅吃饱啦，再吃要变成小圆球了。'); play('sad'); return; }
-  pet.full = clamp(pet.full + 30); pet.mood = clamp(pet.mood + 6); save();
+  pet.full = clamp(pet.full + 30); pet.mood = clamp(pet.mood + 6); save(); syncUp();
   flashFace('eating', 2200, '吧唧吧唧～淑雅吃得津津有味。');
   addLog('喂了淑雅一顿饭'); play('eat');
 };
 $('btn-play').onclick = () => {
-  tick(); save();
   if (pet.energy < 15) { flashFace('sad', 1600, '淑雅累得玩不动了，让她歇歇吧……'); play('sad'); return; }
-  pet.mood = clamp(pet.mood + 25); pet.energy = clamp(pet.energy - 12); pet.full = clamp(pet.full - 5); save();
+  pet.mood = clamp(pet.mood + 25); pet.energy = clamp(pet.energy - 12); pet.full = clamp(pet.full - 5); save(); syncUp();
   flashFace('excited', 2600, '淑雅追着逗猫棒蹦来蹦去，开心极了！');
   addLog('陪淑雅玩了逗猫棒'); play('meow');
 };
 function pat() {
-  tick(); save();
   patting = true; render();
   setTimeout(() => { patting = false; render(); }, 650);
-  pet.mood = clamp(pet.mood + 10); save();
+  pet.mood = clamp(pet.mood + 10); save(); syncUp();
   flashFace('happy', 1800, pick(['咕噜咕噜～淑雅很享受。','淑雅眯起眼睛，把头往你手心里顶。']));
-  addLog('摸了摸淑雅'); play('purr');
+  play('purr');
 }
 $('btn-pat').onclick = pat;
 $('cat').onclick = pat;
 $('btn-sleep').onclick = () => {
-  tick(); save();
   if (pet.energy > 85) { flashFace('sad', 1600, '淑雅现在精神着呢，不想睡觉。'); play('sad'); return; }
-  pet.energy = clamp(pet.energy + 45); pet.mood = clamp(pet.mood + 4); save();
+  pet.energy = clamp(pet.energy + 45); pet.mood = clamp(pet.mood + 4); save(); syncUp();
   flashFace('sleep', 3000, '淑雅蜷成一团，呼呼地睡着了…… zzz');
   addLog('哄淑雅睡了一觉'); play('sleep');
 };
 $('btn-reset').onclick = () => {
   if (!confirm('要重新养一只新的淑雅吗？现在的记录会清空。')) return;
-  clearTimeout(faceTimer); face = 'idle'; patting = false;
   pet = { born: Date.now(), seen: Date.now(), full: 80, mood: 80, energy: 80, log: [{ t: stamp(), text: '一只新的小猫来到了你身边' }] };
   save(); say('喵？这里是哪里呀……你好，我叫李淑雅！'); render();
 };
@@ -342,19 +465,62 @@ $('btn-sound').onclick = () => {
   say(soundOn ? '声音开啦，喵～' : '嘘……淑雅安静下来了。'); render();
 };
 
+// coop 对话流程
+function askName() {
+  let n = myName;
+  while (true) {
+    n = prompt('给自己起个昵称（会出现在淑雅日记里，2-8个字）', n || '');
+    if (n == null) return null;
+    n = n.trim().slice(0, 8);
+    if (n.length >= 1) break;
+  }
+  myName = n;
+  try { localStorage.setItem('shuya.me', myName); } catch {}
+  return myName;
+}
+$('btn-coop').onclick = () => {
+  if (!cloud) { say('云端还没配置好，暂时只能单机养～'); return; }
+  const what = prompt('输入 c 创建新房间（你把房间码发给对方），或输入对方的 6 位房间码加入：', '');
+  if (what == null) return;
+  const v = what.trim().toUpperCase();
+  if (v === 'C') {
+    if (!askName()) return;
+    createRoom({ ...pet, seen: Date.now() }).then((code) => {
+      coop = { code };
+      try { localStorage.setItem(COOP_KEY, JSON.stringify(coop)); } catch {}
+      push(pet);
+      coopBanner();
+      say('房间创建好啦！把房间码 ' + code + ' 发给对方，你们养的是同一只淑雅了 💕');
+      watch((data) => { pet = { ...pet, ...data }; render(); });
+    }).catch(() => say('创建房间失败了，稍后再试试'));
+  } else if (/^[A-Z2-9]{6}$/.test(v)) {
+    if (!askName()) return;
+    joinRoom(v).then((remote) => {
+      pet = { ...remote, seen: Date.now() };
+      coop = { code: v };
+      try { localStorage.setItem(COOP_KEY, JSON.stringify(coop)); } catch {}
+      save(); coopBanner(); render();
+      say('加入成功！你们现在养的是同一只淑雅了 💕');
+      push(pet);
+      watch((data) => { pet = { ...pet, ...data }; render(); });
+    }).catch((e) => say(e.message || '加入失败'));
+  } else say('没听懂～输入 C 创建，或输入 6 位房间码');
+};
+
 // decay + chatter
 setInterval(() => {
-  if (document.hidden) return;
-  tick();
-  save(); render();
+  pet.seen = Date.now();
+  pet.full = clamp(pet.full - .25); pet.mood = clamp(pet.mood - .15); pet.energy = clamp(pet.energy + .4);
+  save(); syncUp(); render();
 }, 30000);
 setInterval(() => { say(pick(LINES[moodOf()])); }, 45000);
 addEventListener('visibilitychange', () => {
-  if (document.hidden) { tick(); save(); }
-  else { pet = readPet(); save(); render(); }
+  if (!document.hidden) { pet = readPet(); save(); render(); }
 });
 
-save(); render();
+coopBanner();
+tryCloud();
+render();
 </script>
 </body>
 </html>
