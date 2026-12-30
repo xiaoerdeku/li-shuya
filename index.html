@@ -151,9 +151,9 @@ svg { max-width: 100%; touch-action: manipulation; }
 'use strict';
 const HOUR = 3600 * 1000, KEY = 'shuya.pet.v1';
 const $ = (id) => document.getElementById(id);
-const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
+const clamp = (v) => Math.max(0, Math.min(100, v));
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const stamp = () => { const d = new Date(); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
+const stamp = () => { const d = new Date(); return d.toLocaleDateString('zh-CN') + ' ' + String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
 
 // ---------- data (localStorage) ----------
 function readPet() {
@@ -161,12 +161,16 @@ function readPet() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
   if (!saved) return { born: now, seen: now, full: 80, mood: 80, energy: 80, log: [] };
-  const away = Math.max(0, (now - (saved.seen || now)) / HOUR);
-  return { ...saved, seen: now,
-    full: clamp(saved.full - away * 1.2),
-    mood: clamp(saved.mood - away * 0.8),
-    energy: clamp(saved.energy + away * 2) };
+  return advance(saved, now);
 }
+function advance(state, now = Date.now()) {
+  const away = Math.max(0, (now - (state.seen || now)) / HOUR);
+  return { ...state, seen: now,
+    full: clamp(state.full - away * 1.2),
+    mood: clamp(state.mood - away * 0.8),
+    energy: clamp(state.energy + away * 2) };
+}
+function tick() { pet = advance(pet); }
 let pet = readPet();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(pet)); } catch {} }
 
@@ -208,7 +212,7 @@ const FUR='#FDFBF7', EDGE='#8D8299', EAR='#B9AEC7', EYE='#4A3F55', BOW='#F58BB8'
 let face = 'idle';
 function catSVG(mood, pat) {
   const happy = mood==='happy', sad = mood==='sad', eating = mood==='eating', excited = mood==='excited';
-  const closed = happy || eating;
+  const closed = happy || eating || mood === 'sleep' || excited;
   const eyes = closed
     ? `<path d="${happy||excited?'M68 62 Q76 52 84 62':'M68 60 Q76 66 84 60'}" fill="none" stroke="${EYE}" stroke-width="3.5" stroke-linecap="round"/>
        <path d="${happy||excited?'M116 62 Q124 52 132 62':'M116 60 Q124 66 132 60'}" fill="none" stroke="${EYE}" stroke-width="3.5" stroke-linecap="round"/>`
@@ -264,7 +268,7 @@ function render() {
   $('bar-mood').firstElementChild.style.width = pet.mood + '%';
   $('bar-energy').firstElementChild.style.width = pet.energy + '%';
   for (const id of ['bar-full','bar-mood','bar-energy']) {
-    const v = parseInt($(id).firstElementChild.style.width);
+    const v = parseFloat($(id).firstElementChild.style.width);
     $(id).classList.toggle('low', v < 25);
   }
   const days = Math.max(1, Math.floor((Date.now() - pet.born) / (24*HOUR)) + 1);
@@ -276,7 +280,7 @@ function render() {
   $('btn-sound').textContent = soundOn ? '🔊' : '🔇';
 }
 function say(text) { $('speech').textContent = text; }
-function addLog(text) { pet.log = [{ t: stamp(), text }, ...pet.log].slice(0, 50); save(); }
+function addLog(text) { pet.log = [{ t: stamp(), text }, ...pet.log].slice(0, 50); save(); render(); }
 let faceTimer, patting = false;
 function flashFace(m, ms, line) {
   face = m; if (line) say(line); render();
@@ -294,27 +298,31 @@ const moodOf = () => pet.full < 25 ? 'hungry' : pet.mood < 25 ? 'lonely' : pet.e
 
 // actions
 $('btn-feed').onclick = () => {
+  tick(); save();
   if (pet.full >= 98) { flashFace('sad', 1600, '淑雅吃饱啦，再吃要变成小圆球了。'); play('sad'); return; }
   pet.full = clamp(pet.full + 30); pet.mood = clamp(pet.mood + 6); save();
   flashFace('eating', 2200, '吧唧吧唧～淑雅吃得津津有味。');
   addLog('喂了淑雅一顿饭'); play('eat');
 };
 $('btn-play').onclick = () => {
+  tick(); save();
   if (pet.energy < 15) { flashFace('sad', 1600, '淑雅累得玩不动了，让她歇歇吧……'); play('sad'); return; }
   pet.mood = clamp(pet.mood + 25); pet.energy = clamp(pet.energy - 12); pet.full = clamp(pet.full - 5); save();
   flashFace('excited', 2600, '淑雅追着逗猫棒蹦来蹦去，开心极了！');
   addLog('陪淑雅玩了逗猫棒'); play('meow');
 };
 function pat() {
+  tick(); save();
   patting = true; render();
   setTimeout(() => { patting = false; render(); }, 650);
   pet.mood = clamp(pet.mood + 10); save();
   flashFace('happy', 1800, pick(['咕噜咕噜～淑雅很享受。','淑雅眯起眼睛，把头往你手心里顶。']));
-  play('purr');
+  addLog('摸了摸淑雅'); play('purr');
 }
 $('btn-pat').onclick = pat;
 $('cat').onclick = pat;
 $('btn-sleep').onclick = () => {
+  tick(); save();
   if (pet.energy > 85) { flashFace('sad', 1600, '淑雅现在精神着呢，不想睡觉。'); play('sad'); return; }
   pet.energy = clamp(pet.energy + 45); pet.mood = clamp(pet.mood + 4); save();
   flashFace('sleep', 3000, '淑雅蜷成一团，呼呼地睡着了…… zzz');
@@ -322,6 +330,7 @@ $('btn-sleep').onclick = () => {
 };
 $('btn-reset').onclick = () => {
   if (!confirm('要重新养一只新的淑雅吗？现在的记录会清空。')) return;
+  clearTimeout(faceTimer); face = 'idle'; patting = false;
   pet = { born: Date.now(), seen: Date.now(), full: 80, mood: 80, energy: 80, log: [{ t: stamp(), text: '一只新的小猫来到了你身边' }] };
   save(); say('喵？这里是哪里呀……你好，我叫李淑雅！'); render();
 };
@@ -333,16 +342,17 @@ $('btn-sound').onclick = () => {
 
 // decay + chatter
 setInterval(() => {
-  pet.seen = Date.now();
-  pet.full = clamp(pet.full - .25); pet.mood = clamp(pet.mood - .15); pet.energy = clamp(pet.energy + .4);
+  if (document.hidden) return;
+  tick();
   save(); render();
 }, 30000);
 setInterval(() => { say(pick(LINES[moodOf()])); }, 45000);
 addEventListener('visibilitychange', () => {
-  if (!document.hidden) { pet = readPet(); save(); render(); }
+  if (document.hidden) { tick(); save(); }
+  else { pet = readPet(); save(); render(); }
 });
 
-render();
+save(); render();
 </script>
 </body>
 </html>
