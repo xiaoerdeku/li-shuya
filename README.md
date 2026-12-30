@@ -1,11 +1,5 @@
-# 🐱 李淑雅 · 云养猫
+# 李淑雅 · 云养猫
 
-一只叫李淑雅的软萌小猫，和心爱的人一起养她：喂饭、玩耍、摸摸、哄睡。
+登录版：两位主人通过 Firebase Authentication 登录，共养云端同一只淑雅。
 
-👉 **在线玩：https://xiaoerdeku.github.io/li-shuya/**
-
-## 双人共养
-
-点底部「共养」：输入 `C` 创建房间得到 6 位房间码，把房间码发给对方；对方打开链接输入房间码加入。之后你们养的是云端同一只淑雅，互相的操作几秒内同步，日记带各自昵称署名。
-
-技术：单文件 `index.html` + Firebase Firestore（免费档），数据量极小。
+👉 https://xiaoerdeku.github.io/li-shuya/
