@@ -161,6 +161,7 @@ html,body,button,#cat { touch-action: manipulation; }
 
 <script type="module">
 'use strict';
+const $ = (id) => document.getElementById(id);
 /* ===== firebase-config ===== */
 // Firebase 配置（li-shuya-couple 项目）
 const firebaseConfig = {
@@ -203,13 +204,13 @@ async function init() {
         $('login').hidden=true; $('app').hidden=false; $('app').style.display='flex'; $('bottom').style.display='flex';
         $('coop-bar').textContent='💕 双人共养 · '+myName; $('coop-bar').style.display='block';
       },()=>{ready=false;$('app').style.display='none';$('bottom').style.display='none';$('login').hidden=false;$('login-status').textContent='无法读取共享小猫，请检查数据库权限。';});
-    }catch(e){$('login-status').textContent='同步失败：请检查 Firebase 数据库权限。';}
+    }catch(e){$('login-status').textContent='同步失败：'+(e.code||e.message)+'。请检查 Firebase 数据库权限。';}
   });
 }
 $('login').onsubmit=async e=>{
   e.preventDefault(); $('login-submit').disabled=true;
   try{await au.signInWithEmailAndPassword(auth,accounts[$('identity').value].email,$('password').value);$('password').value='';}
-  catch(e){$('login-status').textContent='登录失败，请检查密码或账号配置。';}
+  catch(e){$('login-status').textContent='登录失败：'+(e.code||e.message)+'。请检查密码或账号配置。';}
   finally{$('login-submit').disabled=false;}
 };
 function advance(p){const now=Date.now(),h=Math.max(0,(now-(p.seen||now))/HOUR);return {...p,seen:now,full:clamp(p.full-h*1.2),mood:clamp(p.mood-h*.8),energy:clamp(p.energy+h*2)};}
@@ -228,7 +229,7 @@ async function act(kind){
  }catch(e){say('同步失败，请稍后重试。');}finally{busy=false;}
 }
 const HOUR = 3600 * 1000, KEY = 'shuya.pet.v1';
-const $ = (id) => document.getElementById(id);
+
 const clamp = (v) => Math.max(0, Math.min(100, v));
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const stamp = () => { const d = new Date(); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
@@ -393,7 +394,7 @@ $('btn-sound').onclick = () => {
 $('btn-coop').onclick=()=>au.signOut(auth);
 setInterval(()=>{if(ready){pet=advance(pet);render();}},30000);
 setInterval(()=>{if(ready)say(pick(LINES[moodOf()]));},45000);
-init().catch(()=>{$('login-status').textContent='连接 Firebase 失败，请刷新重试。';});
+init().catch(e=>{$('login-status').textContent='连接 Firebase 失败：'+(e.code||e.message);});
 </script>
 </body>
 </html>
