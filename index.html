@@ -53,7 +53,8 @@ button:disabled { opacity: .55; cursor: default; }
   margin-top: 8px; padding: 6px 14px; background: var(--card); border-radius: 999px;
   font-size: 12px; color: var(--muted); border: 1.5px solid var(--pink);
 }
-.coop-bar b { color: var(--pink-dark); letter-spacing: 1px; }
+.coop-bar { max-width: 100%; overflow-wrap: anywhere; text-align:center; font-size:14px; color:var(--ink); }
+#sync-retry { font:inherit; color:var(--ink); padding:6px 10px; border:0; border-radius:20px; background:var(--soft); cursor:pointer; }
 .nameplate { margin-top: 10px; font-size: 13px; color: var(--muted); }
 .nameplate b { color: var(--ink); font-size: 17px; margin-right: 6px; }
 
@@ -140,7 +141,7 @@ button:disabled { opacity: .55; cursor: default; }
       </g>
     </svg></div>
     <div class="floor"></div>
-    <div class="coop-bar" id="coop-bar" style="display:none"></div>
+    <div class="coop-bar" id="coop-bar" style="display:none"><span role="status" id="sync-status"></span> <button type="button" id="sync-retry" hidden>重新连接</button></div>
     <div class="nameplate"><b>李淑雅</b><span id="days">陪伴第 1 天</span></div>
     <div class="speech" id="speech">你好呀，我是李淑雅～</div>
   </div>
@@ -179,36 +180,101 @@ const firebaseConfig = {
   appId: "1:553070129770:web:2802999561a72700ae9013"
 };
 
-/* ===== firebase loader ===== */
-let _fb = null, _fs = null, _fa = null;
-async function loadFirebase() {
-  const appMod = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js');
-  const fsMod = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
-  const authMod = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
-  _fa = authMod;
-  _fb = appMod; _fs = fsMod;
-}
-
-/* ===== cloud ===== */
-// 共养版核心：云端同一只淑雅 (Firebase Firestore)
-// 结构：rooms/{code} 文档 { born, seen, full, mood, energy, log[], members{} }
-
-
-let app = null;
-let db = null;
-let auth = null;
-let roomRef = null;
-let unsub = null;
-
-// CONFIG 由页面注入（firebase-config.js）
-async function init(config) {
-  await loadFirebase();
-  app = _fb.initializeApp(config, "shuya-public");
-  db = _fs.getFirestore(app);
-  auth = _fa.getAuth(app);
-}
-
+/* Two transports, one Firestore document. Never upload a local pet. */
 const ROOM = 'SHUYA_PUBLIC';
+const RELAY = 'https://shuya-pet-sync.cosmicradish2048.chatgpt.site/v1/pet';
+const TICKET_KEY = 'shuya.public.guest.v1';
+const ROUTE_KEY = 'shuya.public.route.v1';
+const requested = new URLSearchParams(location.search).get('sync');
+let sdk, ref, initializing, ticket = '', preferred = 'direct';
+let route = '', epoch = 0, unsub, retryTimer, checkTimer, watchTimer;
+let failures = 0, revision = 0, polling = false, reconnectPending = false;
+try {
+  ticket = localStorage.getItem(TICKET_KEY) || '';
+  if (localStorage.getItem(ROUTE_KEY) === 'backup') preferred = 'backup';
+} catch {}
+function timed(promise, ms) {
+  let timer;
+  return Promise.race([promise,new Promise((_,reject)=>{
+    timer=setTimeout(()=>reject(new Error('timeout')),ms);
+  })]).finally(()=>clearTimeout(timer));
+}
+function validRoom(p) {
+  if (!p || !Number.isFinite(p.born) || !Number.isFinite(p.seen) ||
+      !['full','mood','energy'].every(k=>Number.isInteger(p[k]) && p[k]>=0 && p[k]<=100) ||
+      !Array.isArray(p.log)) throw new Error('invalid room');
+  return p;
+}
+async function direct() {
+  if (!initializing) initializing = (async()=>{
+    sdk = await import('./vendor/firebase-10.12.0.js');
+    const app = sdk.initializeApp(firebaseConfig, 'shuya-public');
+    const auth = sdk.initializeAuth(app, {
+      persistence: [sdk.indexedDBLocalPersistence,sdk.browserLocalPersistence,sdk.inMemoryPersistence]
+    });
+    const db = sdk.initializeFirestore(app, {experimentalAutoDetectLongPolling:true});
+    await auth.authStateReady();
+    if (!auth.currentUser?.isAnonymous) await sdk.signInAnonymously(auth);
+    ref = sdk.doc(db, 'rooms', ROOM);
+    return db;
+  })().catch(e=>{ initializing=null; throw e; });
+  const db = await initializing;
+  const data = await sdk.runTransaction(db, async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error('missing room');
+    return validRoom(snap.data());
+  }, {maxAttempts:2});
+  return data;
+}
+function storeTicket(value) {
+  ticket = value;
+  try {
+    if (value) localStorage.setItem(TICKET_KEY,value);
+    else localStorage.removeItem(TICKET_KEY);
+  } catch {}
+}
+async function relay(input, renew=true) {
+  const controller = new AbortController();
+  const timer = setTimeout(()=>controller.abort(),13000);
+  try {
+    const res = await fetch(RELAY, {
+      method:'POST', mode:'cors', credentials:'omit', cache:'no-store', redirect:'error',
+      referrerPolicy:'no-referrer', headers:{'Content-Type':'text/plain;charset=UTF-8'},
+      body:JSON.stringify({...input,ticket}), signal:controller.signal
+    });
+    if (res.status===401 && renew) {
+      storeTicket('');
+      if (input.op==='read') return relay(input,false);
+    }
+    if (!res.ok) throw new Error(res.status===409 ? 'changed' : 'sync');
+    const result=await res.json();
+    if (result.ticket) storeTicket(result.ticket);
+    return validRoom(result.pet);
+  } finally { clearTimeout(timer); }
+}
+function chooseRoute(order, run) {
+  // Launch the second read after a short head start, or immediately on failure.
+  // A response from the losing route can never replace a newer write.
+  return new Promise((resolve,reject)=>{
+    let finished=false, launched=0, failed=0, next;
+    function launch() {
+      if(finished || run!==epoch || launched>=order.length) return;
+      const name=order[launched++];
+      timed(name==='backup'?relay({op:'read'}):direct(),15000)
+        .then(data=>{
+          if(finished) return;
+          finished=true; clearTimeout(next); resolve({name,data});
+        },()=>{
+          if(finished) return;
+          if(++failed===order.length) { finished=true; reject(new Error('offline')); }
+          else launch();
+        });
+    }
+    next=setTimeout(launch,1800);
+    launch();
+  });
+}
+
 function freshPet() {
   const now = Date.now();
   return { born: now, seen: now, full: 80, mood: 80, energy: 80, log: [] };
@@ -228,20 +294,7 @@ function agedPet(data) {
   return { ...p, seen: now, full: clamp(p.full - away * 1.2),
     mood: clamp(p.mood - away * .8), energy: clamp(p.energy + away * 2) };
 }
-async function publicRoom() {
-  await init(firebaseConfig);
-  await auth.authStateReady();
-  if (!auth.currentUser || !auth.currentUser.isAnonymous) await _fa.signInAnonymously(auth);
-  const ref = _fs.doc(db, 'rooms', ROOM);
-  const data = await _fs.runTransaction(db, async tx => {
-    const snap = await tx.get(ref);
-    if (snap.exists()) return normalizePet(snap.data());
-    const initial = freshPet();
-    tx.set(ref, initial);
-    return initial;
-  });
-  return { ref, data };
-}
+
 function applyCare(current, delta, entry) {
   const next = agedPet(current);
   for (const key of ['full','mood','energy']) next[key] = clamp(next[key] + (delta[key] || 0));
@@ -249,23 +302,44 @@ function applyCare(current, delta, entry) {
   return next;
 }
 let busy = false;
-async function care(delta, text) {
-  if (busy || !myName) return;
-  const entry = text ? { t: stamp(), text: myName + ' ' + text } : null;
+async function care(action, delta, text) {
+  if (busy || !myName || connecting) return;
+  const name = myName, entry = { t: stamp(), text:name + ' ' + text };
   if (!cloud) { pet = applyCare(pet, delta, entry); save(); render(); return; }
   busy = true;
+  revision++;
+  clearTimeout(checkTimer);
   try {
-    pet = await _fs.runTransaction(db, async tx => {
-      const snap = await tx.get(roomRef);
-      if (!snap.exists()) throw new Error('共养房间不存在');
-      const next = applyCare(snap.data(), delta, entry);
-      tx.set(roomRef, next, { merge: true });
-      return next;
-    });
+    let saved;
+    if(route==='backup') {
+      saved = await relay({op:'care', action, name});
+    } else {
+      const db = await initializing;
+      saved = await timed(sdk.runTransaction(db, async tx=>{
+        const snap = await tx.get(ref);
+        if(!snap.exists()) throw new Error('missing room');
+        const current = validRoom(snap.data());
+        const now = agedPet(current);
+        if ((action==='feed' && now.full>=98) || (action==='play' && now.energy<15) ||
+            (action==='sleep' && now.energy>85)) throw new Error('changed');
+        const next = applyCare(current,delta,entry);
+        tx.set(ref,next,{merge:true});
+        return next;
+      },{maxAttempts:3}),15000);
+    }
+    pet = agedPet(saved);
     render();
-  } catch {
-    say('云端同步失败，这次互动没有保存，请稍后重试。');
-  } finally { busy = false; }
+  } catch(e) {
+    // A timed-out write may already have committed. Read back, never blindly repeat it.
+    if (e.message==='changed') say('淑雅的状态变了，正在更新…');
+    else say('这次互动还没确认，正在重新连接。请稍后看日记。');
+    reconnectPending = true;
+    if(e.message!=='changed') preferred=route==='direct'?'backup':'direct';
+  } finally {
+    busy=false;
+    if(reconnectPending) { reconnectPending=false; connectCloud(); }
+    else if(route==='backup') scheduleCheck(6000);
+  }
 }
 
 const HOUR = 3600 * 1000, KEY = 'shuya.public.local.pet.v1';
@@ -376,10 +450,11 @@ let cloudStatus = '本机养宠';
 try { myName = (localStorage.getItem(NAME_KEY) || '').trim().slice(0, 20); } catch {}
 function coopBanner() {
   const el = $('coop-bar');
-  el.textContent = '🏠 ' + myName + ' · ' + cloudStatus;
+  $('sync-status').textContent = '🏠 ' + myName + ' · ' + cloudStatus;
+  $('sync-retry').hidden = cloud || connecting;
   el.style.display = myName ? 'block' : 'none';
-  $('btn-reset').hidden = cloud;
-  $('btn-reset').disabled = cloud;
+  $('btn-reset').hidden = cloud || connecting;
+  $('btn-reset').disabled = cloud || connecting;
 }
 
 // ---------- ui ----------
@@ -422,34 +497,38 @@ const moodOf = () => pet.full < 25 ? 'hungry' : pet.mood < 25 ? 'lonely' : pet.e
 
 // actions
 $('btn-feed').onclick = () => {
+  if (busy || connecting) return;
   if (pet.full >= 98) { flashFace('sad', 1600, '淑雅吃饱啦，再吃要变成小圆球了。'); play('sad'); return; }
-  care({full:30, mood:6}, '喂了淑雅一顿饭');
+  care('feed', {full:30, mood:6}, '喂了淑雅一顿饭');
   flashFace('eating', 2200, '吧唧吧唧～淑雅吃得津津有味。');
   play('eat');
 };
 $('btn-play').onclick = () => {
+  if (busy || connecting) return;
   if (pet.energy < 15) { flashFace('sad', 1600, '淑雅累得玩不动了，让她歇歇吧……'); play('sad'); return; }
-  care({mood:25, energy:-12, full:-5}, '陪淑雅玩了逗猫棒');
+  care('play', {mood:25, energy:-12, full:-5}, '陪淑雅玩了逗猫棒');
   flashFace('excited', 2600, '淑雅追着逗猫棒蹦来蹦去，开心极了！');
   play('meow');
 };
 function pat() {
+  if (busy || connecting) return;
   patting = true; render();
   setTimeout(() => { patting = false; render(); }, 650);
-  care({mood:10}, '摸了摸淑雅');
+  care('pat', {mood:10}, '摸了摸淑雅');
   flashFace('happy', 1800, pick(['咕噜咕噜～淑雅很享受。','淑雅眯起眼睛，把头往你手心里顶。']));
   play('purr');
 }
 $('btn-pat').onclick = pat;
 $('cat').onclick = pat;
 $('btn-sleep').onclick = () => {
+  if (busy || connecting) return;
   if (pet.energy > 85) { flashFace('sad', 1600, '淑雅现在精神着呢，不想睡觉。'); play('sad'); return; }
-  care({energy:45, mood:4}, '哄淑雅睡了一觉');
+  care('sleep', {energy:45, mood:4}, '哄淑雅睡了一觉');
   flashFace('sleep', 3000, '淑雅蜷成一团，呼呼地睡着了…… zzz');
   play('sleep');
 };
 $('btn-reset').onclick = () => {
-  if (cloud) return;
+  if (cloud || connecting) return;
   if (!confirm('要重新养一只新的淑雅吗？现在的记录会清空。')) return;
   pet = { born: Date.now(), seen: Date.now(), full: 80, mood: 80, energy: 80, log: [{ t: stamp(), text: '一只新的小猫来到了你身边' }] };
   save(); say('喵？这里是哪里呀……你好，我叫李淑雅！'); render();
@@ -474,65 +553,135 @@ function showApp() {
   $('login').style.display = 'none';
   render(); coopBanner();
 }
-async function connectCloud() {
-  if (connecting || started) return;
-  connecting = true;
-  $('li-go').disabled = true;
-  $('li-name').disabled = true;
-  $('li-err').textContent = '正在连接公共小窝…';
+function status(label) {
+  cloudStatus=label;
+  coopBanner();
+}
+function stopWatching() {
+  clearTimeout(retryTimer); clearTimeout(checkTimer); clearTimeout(watchTimer);
+  if(unsub) { unsub(); unsub=null; }
+  polling=false;
+}
+function scheduleCheck(delay=7000) {
+  clearTimeout(checkTimer);
+  if(route!=='backup' || document.hidden || connecting) return;
+  checkTimer=setTimeout(checkBackup,delay);
+}
+async function checkBackup() {
+  if(route!=='backup' || busy || connecting || polling || document.hidden) return;
+  polling=true;
+  const run=epoch, before=revision;
   try {
-    const result = await Promise.race([
-      publicRoom(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('连接超时')), 6000))
-    ]);
-    roomRef = result.ref;
-    pet = agedPet(result.data);
-    cloud = true;
-    cloudStatus = '公共共养中';
-    unsub = _fs.onSnapshot(roomRef, snap => {
-      if (!snap.exists()) return;
-      if (!busy) { pet = agedPet(snap.data()); render(); }
-    }, () => {
-      cloudStatus = '云端连接异常 · 重开页面重试';
-      coopBanner();
-    });
+    const data=await relay({op:'read'});
+    if(run===epoch && !busy && before===revision) {
+      pet=agedPet(data); render();
+    }
   } catch {
-    cloud = false;
-    roomRef = null;
-    pet = readPet();
-    cloudStatus = '本机养宠 · 暂未联网共养';
-    say('喵～先在这台设备上陪陪我吧！');
+    if(run===epoch && before===revision && !busy) {
+      preferred='direct';
+      connectCloud();
+    }
   } finally {
-    connecting = false; started = true;
-    $('li-go').disabled = false;
-    $('li-name').disabled = false;
-    $('li-err').textContent = '';
-    showApp();
+    if(run===epoch) { polling=false; if(!busy) scheduleCheck(); }
   }
 }
-$('li-go').onclick = () => {
-  if (connecting) return;
-  const name = $('li-name').value.trim().slice(0, 20);
-  if (!name) { $('li-err').textContent = '请输入昵称'; return; }
-  myName = name;
-  try { localStorage.setItem(NAME_KEY, name); } catch {}
-  if (started) showApp(); else connectCloud();
-};
-$('li-name').addEventListener('keydown', ev => { if (ev.key === 'Enter') $('li-go').click(); });
-
-setInterval(() => {
-  if (!started || busy) return;
-  if (!cloud) { pet = agedPet(pet); save(); }
-  render();
-}, 30000);
-setInterval(() => { if (started) say(pick(LINES[moodOf()])); }, 45000);
-addEventListener('visibilitychange', () => {
-  if (!document.hidden && started && !busy) {
-    if (!cloud) { pet = readPet(); save(); }
-    render();
+function watchDirect() {
+  const run=epoch;
+  const recover=()=>{
+    if(run!==epoch) return;
+    preferred='backup';
+    if(busy) reconnectPending=true;
+    else connectCloud();
+  };
+  unsub=sdk.onSnapshot(ref,{includeMetadataChanges:true},snap=>{
+    if(run!==epoch) return;
+    clearTimeout(watchTimer);
+    if(snap.metadata.fromCache) {
+      if(!document.hidden) watchTimer=setTimeout(recover,5500);
+      return;
+    }
+    if(!snap.exists()) { recover(); return; }
+    if(!busy && !snap.metadata.hasPendingWrites) {
+      pet=agedPet(snap.data());render();
+    }
+  },recover);
+}
+function setConnecting(value) {
+  connecting=value;
+  $('li-go').disabled=value;
+  $('li-name').disabled=value;
+  $('li-err').textContent=value?'正在连接公共小窝…':'';
+  for(const id of ['btn-feed','btn-play','btn-sleep','btn-pat','btn-coop']) $(id).disabled=value;
+  $('cat').style.pointerEvents=value?'none':'';
+}
+async function connectCloud() {
+  if(connecting || busy || !myName) return;
+  const run=++epoch;
+  stopWatching();
+  setConnecting(true);
+  if(started) status('正在重连…');
+  const order=requested==='backup'?['backup']:
+    preferred==='backup'?['backup','direct']:['direct','backup'];
+  try {
+    const {name,data}=await chooseRoute(order,run);
+    if(run!==epoch) return;
+    route=name;
+    cloud=true;
+    failures=0;
+    preferred=name;
+    try { localStorage.setItem(ROUTE_KEY,name); } catch {}
+    pet=agedPet(data);
+    status(name==='backup'?'公共共养中 · 备用线路':'公共共养中');
+    if(name==='direct') watchDirect();
+  } catch {
+    if(run!==epoch) return;
+    route='';
+    cloud=false;
+    pet=readPet();
+    status('仅本机 · 未同步');
+    say('暂时连不上公共小窝。本机互动只保存在这台设备上。');
+    const delay=[6000,15000,30000,60000][Math.min(failures++,3)];
+    retryTimer=setTimeout(()=>{ if(!document.hidden) connectCloud(); },delay);
+  } finally {
+    if(run===epoch) {
+      const first=!started;
+      started=true;setConnecting(false);
+      if(first) showApp();
+      else { render();coopBanner(); if(cloud) say('连上公共小窝啦，喵～'); }
+      if(route==='backup') scheduleCheck();
+    }
   }
+}
+$('sync-retry').onclick=()=>connectCloud();
+$('li-go').onclick=()=>{
+  if(connecting) return;
+  const name=$('li-name').value.trim().slice(0,20);
+  if(!name) { $('li-err').textContent='请输入昵称'; return; }
+  myName=name;
+  try { localStorage.setItem(NAME_KEY,name); } catch {}
+  if(started) showApp();
+  if(!cloud) connectCloud();
+};
+$('li-name').addEventListener('keydown', ev => { if (ev.key==='Enter') $('li-go').click(); });
+
+setInterval(()=>{
+  if(!started || busy || connecting) return;
+  if(!cloud) { pet=agedPet(pet);save(); }
+  render();
+},30000);
+setInterval(()=>{ if(started && !connecting) say(pick(LINES[moodOf()])); },45000);
+function resumeSync() {
+  if(!started || busy || connecting || document.hidden) return;
+  if(route==='backup') { clearTimeout(checkTimer); checkBackup(); }
+  else connectCloud();
+}
+addEventListener('online',resumeSync);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden) { clearTimeout(checkTimer); clearTimeout(watchTimer); }
+  else resumeSync();
 });
-if (myName) { $('li-name').value = myName; connectCloud(); }
+addEventListener('pageshow',event=>{ if(event.persisted) resumeSync(); });
+if(myName) { $('li-name').value=myName; connectCloud(); }
 render();
 </script>
 </body>
