@@ -183,14 +183,13 @@ async function loadFirebase() {
   const appMod = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js');
   const fsMod = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
   const authMod = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
-  _fb = appMod; _fs = fsMod; _fa = authMod;
+  _fa = authMod;
+  _fb = appMod; _fs = fsMod;
 }
 
 /* ===== cloud ===== */
 // 共养版核心：云端同一只淑雅 (Firebase Firestore)
 // 结构：rooms/{code} 文档 { born, seen, full, mood, energy, log[], members{} }
-
-
 
 
 let app = null;
@@ -493,14 +492,15 @@ function showApp() {
 }
 
 function tryAutoLogin() {
-  // Firebase 自动恢复会话
+  // Firebase 恢复会话是异步的：必须用 onAuthStateChanged 等它
   init(firebaseConfig).then(() => {
-    const user = auth.currentUser;
-    if (user) {
-      me = { email: user.email, name: NAME_MAP[user.email] || user.email.split('@')[0] };
-      showApp();
-      enterRoom();
-    }
+    _fa.onAuthStateChanged(auth, (user) => {
+      if (user) {
+        me = { email: user.email, name: NAME_MAP[user.email] || user.email.split('@')[0] };
+        showApp();
+        enterRoom();
+      }
+    });
   }).catch(() => {});
 }
 
