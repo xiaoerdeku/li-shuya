@@ -23,7 +23,7 @@ html, body {
   :root { --bg: #2B2430; --card: #3A3242; --ink: #F3EDF5; --soft: #453B4E; --muted: #B0A5BC; }
 }
 .stage { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; margin-top: 8px; }
-.floor { width: min(78%, 300px); height: 18px; border-radius: 50%; background: var(--soft); margin-top: -30px; filter: blur(1px); }
+.floor { width: min(68%, 260px); height: 24px; border-radius: 50%; background: radial-gradient(ellipse, rgba(115,77,100,.25), transparent 72%); margin-top: -34px; filter: blur(3px); }
 svg { max-width: 100%; touch-action: manipulation; }
 
 .idle-bob { animation: bob 3.2s ease-in-out infinite; transform-origin: 100px 150px; }
@@ -311,8 +311,8 @@ function catSVG(mood, pat) {
   const eyes = closed
     ? `<path d="${happy||excited?'M68 62 Q76 52 84 62':'M68 60 Q76 66 84 60'}" fill="none" stroke="${EYE}" stroke-width="3.5" stroke-linecap="round"/>
        <path d="${happy||excited?'M116 62 Q124 52 132 62':'M116 60 Q124 66 132 60'}" fill="none" stroke="${EYE}" stroke-width="3.5" stroke-linecap="round"/>`
-    : `<ellipse cx="76" cy="62" rx="9" ry="${sad?7:11}" fill="${EYE}"/>
-       <ellipse cx="124" cy="62" rx="9" ry="${sad?7:11}" fill="${EYE}"/>
+    : `<ellipse cx="76" cy="62" rx="9" ry="${sad?7:11}" fill="url(#clayEye)"/>
+       <ellipse cx="124" cy="62" rx="9" ry="${sad?7:11}" fill="url(#clayEye)"/>
        <circle cx="79" cy="58" r="3.2" fill="#fff"/><circle cx="127" cy="58" r="3.2" fill="#fff"/>
        ${sad?'<circle cx="80" cy="70" r="3" fill="#9CD3F2" opacity=".9"/><circle cx="126" cy="70" r="2.5" fill="#9CD3F2" opacity=".9"/>':''}`;
   const mouth = sad
@@ -321,29 +321,38 @@ function catSVG(mood, pat) {
     ? `<ellipse cx="100" cy="88" rx="7" ry="5.5" fill="#E88BA8"/>`
     : `<path d="M92 87 Q96 91 100 87 Q104 91 108 87" fill="none" stroke="${EYE}" stroke-width="2.5" stroke-linecap="round"/>`;
   return `<svg viewBox="0 0 200 200" width="280" height="280" aria-label="李淑雅">
-    <g class="idle-bob">
-      <path class="tail" d="M158 138 Q185 130 180 105 Q178 92 168 96" fill="none" stroke="${EDGE}" stroke-width="11" stroke-linecap="round"/>
-      <path class="tail" d="M158 138 Q185 130 180 105 Q178 92 168 96" fill="none" stroke="${FUR}" stroke-width="8" stroke-linecap="round"/>
+    <defs>
+      <radialGradient id="clayFur" cx="34%" cy="24%" r="82%"><stop stop-color="#fffefb"/><stop offset=".48" stop-color="#f8f1e9"/><stop offset=".82" stop-color="#e2d3d5"/><stop offset="1" stop-color="#c9b6c0"/></radialGradient>
+      <radialGradient id="clayBody" cx="36%" cy="20%" r="85%"><stop stop-color="#fffaf4"/><stop offset=".55" stop-color="#eee2df"/><stop offset="1" stop-color="#c6b2bd"/></radialGradient>
+      <radialGradient id="clayEar" cx="40%" cy="28%" r="85%"><stop stop-color="#f9d7e1"/><stop offset="1" stop-color="#b9809c"/></radialGradient>
+      <linearGradient id="clayBow" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#ffd0e3"/><stop offset=".45" stop-color="#f59abe"/><stop offset="1" stop-color="#cf6395"/></linearGradient>
+      <radialGradient id="clayEye" cx="32%" cy="25%" r="80%"><stop stop-color="#655565"/><stop offset=".65" stop-color="#352b3b"/><stop offset="1" stop-color="#211b28"/></radialGradient>
+      <radialGradient id="clayBlush"><stop stop-color="#f4a6bb" stop-opacity=".85"/><stop offset="1" stop-color="#f4a6bb" stop-opacity="0"/></radialGradient>
+      <filter id="clayShadow" x="-25%" y="-25%" width="150%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#76596e" flood-opacity=".20"/></filter>
+    </defs>
+    <g class="idle-bob" filter="url(#clayShadow)">
+      <path class="tail" d="M158 138 Q185 130 180 105 Q178 92 168 96" fill="none" stroke="#c9b6c0" stroke-width="12" stroke-linecap="round"/>
+      <path class="tail" d="M158 138 Q185 130 180 105 Q178 92 168 96" fill="none" stroke="#f2e7e3" stroke-width="9" stroke-linecap="round"/>
       <path d="M176 100 Q174 93 168 96" fill="none" stroke="${EAR}" stroke-width="8" stroke-linecap="round"/>
-      <ellipse cx="100" cy="150" rx="46" ry="34" fill="${FUR}" stroke="${EDGE}" stroke-width="3.5"/>
-      <ellipse cx="82" cy="178" rx="12" ry="8" fill="${FUR}" stroke="${EDGE}" stroke-width="2.5"/>
-      <ellipse cx="118" cy="178" rx="12" ry="8" fill="${FUR}" stroke="${EDGE}" stroke-width="2.5"/>
+      <ellipse cx="100" cy="150" rx="48" ry="35" fill="url(#clayBody)" stroke="#d4c2c8" stroke-width=".8"/>
+      <ellipse cx="82" cy="178" rx="12" ry="8" fill="url(#clayBody)" stroke="#d4c2c8" stroke-width=".7"/>
+      <ellipse cx="118" cy="178" rx="12" ry="8" fill="url(#clayBody)" stroke="#d4c2c8" stroke-width=".7"/>
       <g class="${pat?'headpat':''}">
-        <path d="M52 55 L44 18 L78 36 Z" fill="${FUR}" stroke="${EDGE}" stroke-width="3.5" stroke-linejoin="round"/>
-        <path d="M148 55 L156 18 L122 36 Z" fill="${FUR}" stroke="${EDGE}" stroke-width="3.5" stroke-linejoin="round"/>
-        <path d="M55 48 L51 28 L70 38 Z" fill="${EAR}"/>
-        <path d="M145 48 L149 28 L130 38 Z" fill="${EAR}"/>
-        <ellipse cx="100" cy="66" rx="52" ry="46" fill="${FUR}" stroke="${EDGE}" stroke-width="3.5"/>
+        <path d="M52 55 L44 18 L78 36 Z" fill="url(#clayFur)" stroke="#d4c2c8" stroke-width=".8" stroke-linejoin="round"/>
+        <path d="M148 55 L156 18 L122 36 Z" fill="url(#clayFur)" stroke="#d4c2c8" stroke-width=".8" stroke-linejoin="round"/>
+        <path d="M55 48 L51 28 L70 38 Z" fill="url(#clayEar)"/>
+        <path d="M145 48 L149 28 L130 38 Z" fill="url(#clayEar)"/>
+        <ellipse cx="100" cy="66" rx="52" ry="46" fill="url(#clayFur)" stroke="#d4c2c8" stroke-width=".8"/>
         ${eyes}
-        <ellipse cx="60" cy="80" rx="8" ry="4.5" fill="${BLUSH}"/>
-        <ellipse cx="140" cy="80" rx="8" ry="4.5" fill="${BLUSH}"/>
+        <ellipse cx="60" cy="80" rx="13" ry="8" fill="url(#clayBlush)"/>
+        <ellipse cx="140" cy="80" rx="13" ry="8" fill="url(#clayBlush)"/>
         <path d="M96 76 L104 76 L100 81 Z" fill="#E88BA8"/>
         ${mouth}
-        <path d="M52 70 L34 66 M52 78 L34 80 M148 70 L166 66 M148 78 L166 80" stroke="${EDGE}" stroke-width="2" stroke-linecap="round"/>
+        <path d="M52 70 L34 66 M52 78 L34 80 M148 70 L166 66 M148 78 L166 80" stroke="#b9a6af" stroke-width="1.4" stroke-linecap="round"/>
         <g transform="translate(146 30) rotate(12)">
-          <path d="M0 0 L-14 -8 L-14 8 Z" fill="${BOW}" stroke="${BOWD}" stroke-width="2.5" stroke-linejoin="round"/>
-          <path d="M0 0 L14 -8 L14 8 Z" fill="${BOW}" stroke="${BOWD}" stroke-width="2.5" stroke-linejoin="round"/>
-          <circle cx="0" cy="0" r="4.5" fill="${BOWD}"/>
+          <path d="M0 0 L-14 -8 L-14 8 Z" fill="url(#clayBow)" stroke="#df83a8" stroke-width=".8" stroke-linejoin="round"/>
+          <path d="M0 0 L14 -8 L14 8 Z" fill="url(#clayBow)" stroke="#df83a8" stroke-width=".8" stroke-linejoin="round"/>
+          <circle cx="0" cy="0" r="4.5" fill="url(#clayBow)"/>
         </g>
         ${excited?`<g fill="${BOW}">
           <path class="heart h1" d="M30 40 c-3,-5 -10,-4 -10,2 c0,5 8,9 10,11 c2,-2 10,-6 10,-11 c0,-6 -7,-7 -10,-2 z"/>
