@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>李淑雅 · 云养猫</title>
+<style>
+:root {
+  --bg: #FDF3F7; --card: #fff; --ink: #4A3F55; --pink: #F58BB8; --pink-dark: #E06D9E;
+  --soft: #F8E8F0; --muted: #9A8FA8;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+  font-family: -apple-system, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  -webkit-user-select: none; user-select: none;
+}
+#app {
+  min-height: 100dvh; display: flex; flex-direction: column; align-items: center;
+  max-width: 480px; margin: 0 auto; padding: 12px 16px calc(env(safe-area-inset-bottom) + 88px);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #2B2430; --card: #3A3242; --ink: #F3EDF5; --soft: #453B4E; --muted: #B0A5BC; }
+}
+.stage { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; margin-top: 8px; }
+.floor { width: min(78%, 300px); height: 18px; border-radius: 50%; background: var(--soft); margin-top: -30px; filter: blur(1px); }
+svg { max-width: 100%; touch-action: manipulation; }
+
+.idle-bob { animation: bob 3.2s ease-in-out infinite; transform-origin: 100px 150px; }
+@keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+.breathe { animation: breathe 4s ease-in-out infinite; transform-origin: 100px 150px; }
+@keyframes breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.02); } }
+.headpat { animation: headpat .6s ease; transform-origin: 100px 70px; }
+@keyframes headpat { 0% { transform: rotate(0); } 30% { transform: rotate(-4deg); } 60% { transform: rotate(3deg); } 100% { transform: rotate(0); } }
+.tail { animation: wag 2.6s ease-in-out infinite; transform-origin: 158px 138px; }
+@keyframes wag { 0%,100% { transform: rotate(0); } 50% { transform: rotate(-8deg); } }
+.heart { animation: floatUp 1.6s ease-in infinite; opacity: 0; }
+.h1 { animation-delay: 0s; } .h2 { animation-delay: .5s; } .h3 { animation-delay: 1s; }
+@keyframes floatUp { 0% { opacity: 0; transform: translateY(6px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-18px); } }
+.zzz text { animation: zzz 2.4s ease-in-out infinite; }
+.zzz text:nth-child(2) { animation-delay: 1.2s; }
+@keyframes zzz { 0%,100% { opacity: .2; } 50% { opacity: 1; } }
+
+.speech {
+  min-height: 2.4em; margin: 4px 0 2px; padding: 8px 14px; background: var(--card);
+  border-radius: 14px; font-size: 15px; text-align: center; max-width: 90%;
+  box-shadow: 0 2px 10px rgba(0,0,0,.06);
+}
+.nameplate { margin-top: 10px; font-size: 13px; color: var(--muted); }
+.nameplate b { color: var(--ink); font-size: 17px; margin-right: 6px; }
+
+.stats { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0 6px; }
+.stat { background: var(--card); border-radius: 14px; padding: 10px 8px 9px; text-align: center; }
+.stat .label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.bar { height: 8px; border-radius: 4px; background: var(--soft); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 4px; transition: width .4s ease; background: var(--pink); }
+.bar.full i { background: #F5A84B; } .bar.energy i { background: #7EB8F2; }
+.bar.low i { animation: pulseLow 1.2s ease-in-out infinite; }
+@keyframes pulseLow { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
+
+.actions { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
+.act {
+  min-height: 64px; border: none; border-radius: 16px; background: var(--card); color: var(--ink);
+  font-family: inherit; font-size: 13px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 4px; cursor: pointer;
+}
+.act .em { font-size: 24px; }
+.act:active { transform: scale(.95); background: var(--soft); }
+
+.log { width: 100%; margin-top: 16px; background: var(--card); border-radius: 16px; padding: 12px 14px; }
+.log h3 { margin: 0 0 8px; font-size: 14px; color: var(--muted); font-weight: 600; }
+.log ul { list-style: none; margin: 0; padding: 0; max-height: 180px; overflow-y: auto; }
+.log li { font-size: 13px; padding: 5px 0; border-bottom: 1px solid var(--soft); display: flex; gap: 8px; }
+.log li:last-child { border-bottom: none; }
+.log li time { color: var(--muted); white-space: nowrap; }
+.log li span { min-width: 0; overflow-wrap: anywhere; }
+
+.bottom {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+  padding: 10px 16px calc(env(safe-area-inset-bottom) + 10px);
+  background: rgba(253,243,247,.86); backdrop-filter: blur(12px);
+  display: flex; justify-content: center;
+}
+@media (prefers-color-scheme: dark) { .bottom { background: rgba(43,36,48,.86); } }
+.bottom-inner { display: flex; gap: 18px; align-items: center; width: 100%; max-width: 448px; justify-content: space-between; }
+.days-pill { background: var(--card); border-radius: 999px; padding: 8px 16px; font-size: 13px; }
+.sound-btn, .regen-btn { background: var(--card); border: none; border-radius: 999px; padding: 8px 16px; font-size: 13px; color: var(--pink-dark); font-family: inherit; cursor: pointer; }
+.sound-btn { font-size: 20px; padding: 4px 12px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="stage">
+    <div id="cat" role="button" aria-label="摸摸李淑雅"><svg viewBox="0 0 200 200" width="280" height="280" aria-label="李淑雅">
+      <g class="idle-bob">
+        <path class="tail" d="M158 138 Q185 130 180 105 Q178 92 168 96" fill="none" stroke="#8D8299" stroke-width="11" stroke-linecap="round"/>
+        <path class="tail" d="M158 138 Q185 130 180 105 Q178 92 168 96" fill="none" stroke="#FDFBF7" stroke-width="8" stroke-linecap="round"/>
+        <path d="M176 100 Q174 93 168 96" fill="none" stroke="#B9AEC7" stroke-width="8" stroke-linecap="round"/>
+        <ellipse cx="100" cy="150" rx="46" ry="34" fill="#FDFBF7" stroke="#8D8299" stroke-width="3.5"/>
+        <ellipse cx="82" cy="178" rx="12" ry="8" fill="#FDFBF7" stroke="#8D8299" stroke-width="2.5"/>
+        <ellipse cx="118" cy="178" rx="12" ry="8" fill="#FDFBF7" stroke="#8D8299" stroke-width="2.5"/>
+        <g>
+          <path d="M52 55 L44 18 L78 36 Z" fill="#FDFBF7" stroke="#8D8299" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M148 55 L156 18 L122 36 Z" fill="#FDFBF7" stroke="#8D8299" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M55 48 L51 28 L70 38 Z" fill="#B9AEC7"/>
+          <path d="M145 48 L149 28 L130 38 Z" fill="#B9AEC7"/>
+          <ellipse cx="100" cy="66" rx="52" ry="46" fill="#FDFBF7" stroke="#8D8299" stroke-width="3.5"/>
+          <ellipse cx="76" cy="62" rx="9" ry="11" fill="#4A3F55"/>
+          <ellipse cx="124" cy="62" rx="9" ry="11" fill="#4A3F55"/>
+          <circle cx="79" cy="58" r="3.2" fill="#fff"/>
+          <circle cx="127" cy="58" r="3.2" fill="#fff"/>
+          <ellipse cx="60" cy="80" rx="8" ry="4.5" fill="#F8C9D8"/>
+          <ellipse cx="140" cy="80" rx="8" ry="4.5" fill="#F8C9D8"/>
+          <path d="M96 76 L104 76 L100 81 Z" fill="#E88BA8"/>
+          <path d="M92 87 Q96 91 100 87 Q104 91 108 87" fill="none" stroke="#4A3F55" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M52 70 L34 66 M52 78 L34 80 M148 70 L166 66 M148 78 L166 80" stroke="#8D8299" stroke-width="2" stroke-linecap="round"/>
+          <g transform="translate(146 30) rotate(12)">
+            <path d="M0 0 L-14 -8 L-14 8 Z" fill="#F58BB8" stroke="#E06D9E" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M0 0 L14 -8 L14 8 Z" fill="#F58BB8" stroke="#E06D9E" stroke-width="2.5" stroke-linejoin="round"/>
+            <circle cx="0" cy="0" r="4.5" fill="#E06D9E"/>
+          </g>
+        </g>
+      </g>
+    </svg></div>
+    <div class="floor"></div>
+    <div class="nameplate"><b>李淑雅</b><span id="days">陪伴第 1 天</span></div>
+    <div class="speech" id="speech">你好呀，我是李淑雅～</div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="label">饱食度</div><div class="bar full" id="bar-full"><i style="width:80%"></i></div></div>
+    <div class="stat"><div class="label">心情</div><div class="bar" id="bar-mood"><i style="width:80%"></i></div></div>
+    <div class="stat"><div class="label">精力</div><div class="bar energy" id="bar-energy"><i style="width:80%"></i></div></div>
+  </div>
+  <div class="actions">
+    <button class="act" id="btn-feed"><span class="em">🍚</span>喂饭</button>
+    <button class="act" id="btn-play"><span class="em">🎣</span>玩耍</button>
+    <button class="act" id="btn-pat"><span class="em">🤚</span>摸摸</button>
+    <button class="act" id="btn-sleep"><span class="em">🌙</span>哄睡</button>
+  </div>
+  <div class="log"><h3>淑雅日记</h3><ul id="log"></ul></div>
+</div>
+<div class="bottom"><div class="bottom-inner">
+  <div class="days-pill" id="pill">🐱 0 条日记</div>
+  <div style="display:flex;gap:8px">
+    <button class="regen-btn" id="btn-reset">重新养</button>
+    <button class="sound-btn" id="btn-sound">🔊</button>
+  </div>
+</div></div>
+
+<script>
+'use strict';
+const HOUR = 3600 * 1000, KEY = 'shuya.pet.v1';
+const $ = (id) => document.getElementById(id);
+const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const stamp = () => { const d = new Date(); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
+
+// ---------- data (localStorage) ----------
+function readPet() {
+  const now = Date.now();
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  if (!saved) return { born: now, seen: now, full: 80, mood: 80, energy: 80, log: [] };
+  const away = Math.max(0, (now - (saved.seen || now)) / HOUR);
+  return { ...saved, seen: now,
+    full: clamp(saved.full - away * 1.2),
+    mood: clamp(saved.mood - away * 0.8),
+    energy: clamp(saved.energy + away * 2) };
+}
+let pet = readPet();
+function save() { try { localStorage.setItem(KEY, JSON.stringify(pet)); } catch {} }
+
+// ---------- sound ----------
+let ctx, soundOn = true;
+try { soundOn = localStorage.getItem('shuya.sound') !== 'off'; } catch {}
+try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch {}
+function wake() {
+  try {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state !== 'running') ctx.resume();
+  } catch {}
+}
+for (const t of ['pointerdown','pointerup','touchend','click']) addEventListener(t, wake, { capture: true, passive: true });
+function chirp(freq, at, dur, vol, shape, slide) {
+  if (!soundOn || !ctx || ctx.state !== 'running') return;
+  const start = ctx.currentTime + at;
+  const tone = ctx.createOscillator(); tone.type = shape || 'sine';
+  tone.frequency.setValueAtTime(freq, start);
+  if (slide) tone.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), start + dur);
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0, start);
+  gain.gain.linearRampToValueAtTime(vol, start + .02);
+  gain.gain.exponentialRampToValueAtTime(.001, start + dur);
+  tone.connect(gain).connect(ctx.destination);
+  tone.start(start); tone.stop(start + dur + .05);
+}
+function play(name) {
+  if (name === 'meow') { chirp(520, 0, .28, .18, 'sine', 220); chirp(760, .06, .2, .1, 'triangle', -180); }
+  else if (name === 'purr') { for (let i = 0; i < 8; i++) chirp(95 + (i%2)*18, i*.09, .1, .09, 'sawtooth', 0); }
+  else if (name === 'eat') { chirp(300,0,.08,.12,'square',60); chirp(330,.14,.08,.12,'square',60); chirp(280,.3,.1,.1,'square',40); }
+  else if (name === 'sleep') { chirp(320,0,.5,.08,'sine',-140); chirp(240,.4,.7,.07,'sine',-100); }
+  else if (name === 'sad') { chirp(480,0,.3,.12,'triangle',-200); chirp(300,.25,.4,.1,'triangle',-120); }
+  else if (name === 'tap') chirp(660,0,.09,.1,'sine',180);
+}
+
+// ---------- the cat (SVG) ----------
+const FUR='#FDFBF7', EDGE='#8D8299', EAR='#B9AEC7', EYE='#4A3F55', BOW='#F58BB8', BOWD='#E06D9E', BLUSH='#F8C9D8';
+let face = 'idle';
+function catSVG(mood, pat) {
+  const happy = mood==='happy', sad = mood==='sad', eating = mood==='eating', excited = mood==='excited';
+  const closed = happy || eating;
+  const eyes = closed
+    ? `<path d="${happy||excited?'M68 62 Q76 52 84 62':'M68 60 Q76 66 84 60'}" fill="none" stroke="${EYE}" stroke-width="3.5" stroke-linecap="round"/>
+       <path d="${happy||excited?'M116 62 Q124 52 132 62':'M116 60 Q124 66 132 60'}" fill="none" stroke="${EYE}" stroke-width="3.5" stroke-linecap="round"/>`
+    : `<ellipse cx="76" cy="62" rx="9" ry="${sad?7:11}" fill="${EYE}"/>
+       <ellipse cx="124" cy="62" rx="9" ry="${sad?7:11}" fill="${EYE}"/>
+       <circle cx="79" cy="58" r="3.2" fill="#fff"/><circle cx="127" cy="58" r="3.2" fill="#fff"/>
+       ${sad?'<circle cx="80" cy="70" r="3" fill="#9CD3F2" opacity=".9"/><circle cx="126" cy="70" r="2.5" fill="#9CD3F2" opacity=".9"/>':''}`;
+  const mouth = sad
+    ? `<path d="M90 90 Q100 84 110 90" fill="none" stroke="${EYE}" stroke-width="2.5" stroke-linecap="round"/>`
+    : eating
+    ? `<ellipse cx="100" cy="88" rx="7" ry="5.5" fill="#E88BA8"/>`
+    : `<path d="M92 87 Q96 91 100 87 Q104 91 108 87" fill="none" stroke="${EYE}" stroke-width="2.5" stroke-linecap="round"/>`;
+  return `<svg viewBox="0 0 200 200" width="280" height="280" aria-label="李淑雅">
+    <g class="idle-bob">
+      <path class="tail" d="M158 138 Q185 130 180 105 Q178 92 168 96" fill="none" stroke="${EDGE}" stroke-width="11" stroke-linecap="round"/>
+      <path class="tail" d="M158 138 Q185 130 180 105 Q178 92 168 96" fill="none" stroke="${FUR}" stroke-width="8" stroke-linecap="round"/>
+      <path d="M176 100 Q174 93 168 96" fill="none" stroke="${EAR}" stroke-width="8" stroke-linecap="round"/>
+      <ellipse cx="100" cy="150" rx="46" ry="34" fill="${FUR}" stroke="${EDGE}" stroke-width="3.5"/>
+      <ellipse cx="82" cy="178" rx="12" ry="8" fill="${FUR}" stroke="${EDGE}" stroke-width="2.5"/>
+      <ellipse cx="118" cy="178" rx="12" ry="8" fill="${FUR}" stroke="${EDGE}" stroke-width="2.5"/>
+      <g class="${pat?'headpat':''}">
+        <path d="M52 55 L44 18 L78 36 Z" fill="${FUR}" stroke="${EDGE}" stroke-width="3.5" stroke-linejoin="round"/>
+        <path d="M148 55 L156 18 L122 36 Z" fill="${FUR}" stroke="${EDGE}" stroke-width="3.5" stroke-linejoin="round"/>
+        <path d="M55 48 L51 28 L70 38 Z" fill="${EAR}"/>
+        <path d="M145 48 L149 28 L130 38 Z" fill="${EAR}"/>
+        <ellipse cx="100" cy="66" rx="52" ry="46" fill="${FUR}" stroke="${EDGE}" stroke-width="3.5"/>
+        ${eyes}
+        <ellipse cx="60" cy="80" rx="8" ry="4.5" fill="${BLUSH}"/>
+        <ellipse cx="140" cy="80" rx="8" ry="4.5" fill="${BLUSH}"/>
+        <path d="M96 76 L104 76 L100 81 Z" fill="#E88BA8"/>
+        ${mouth}
+        <path d="M52 70 L34 66 M52 78 L34 80 M148 70 L166 66 M148 78 L166 80" stroke="${EDGE}" stroke-width="2" stroke-linecap="round"/>
+        <g transform="translate(146 30) rotate(12)">
+          <path d="M0 0 L-14 -8 L-14 8 Z" fill="${BOW}" stroke="${BOWD}" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M0 0 L14 -8 L14 8 Z" fill="${BOW}" stroke="${BOWD}" stroke-width="2.5" stroke-linejoin="round"/>
+          <circle cx="0" cy="0" r="4.5" fill="${BOWD}"/>
+        </g>
+        ${excited?`<g fill="${BOW}">
+          <path class="heart h1" d="M30 40 c-3,-5 -10,-4 -10,2 c0,5 8,9 10,11 c2,-2 10,-6 10,-11 c0,-6 -7,-7 -10,-2 z"/>
+          <path class="heart h2" d="M168 70 c-3,-5 -10,-4 -10,2 c0,5 8,9 10,11 c2,-2 10,-6 10,-11 c0,-6 -7,-7 -10,-2 z"/>
+          <path class="heart h3" d="M160 22 c-2,-4 -8,-3 -8,2 c0,4 6,7 8,9 c2,-2 8,-5 8,-9 c0,-5 -6,-6 -8,-2 z"/>
+        </g>`:''}
+        ${mood==='sleep'?`<g fill="${EDGE}" class="zzz"><text x="150" y="30" font-size="16" font-weight="700">z</text><text x="162" y="18" font-size="12" font-weight="700">z</text></g>`:''}
+      </g>
+    </g>
+  </svg>`;
+}
+
+// ---------- ui ----------
+function render() {
+  $('cat').innerHTML = catSVG(face, patting);
+  $('bar-full').firstElementChild.style.width = pet.full + '%';
+  $('bar-mood').firstElementChild.style.width = pet.mood + '%';
+  $('bar-energy').firstElementChild.style.width = pet.energy + '%';
+  for (const id of ['bar-full','bar-mood','bar-energy']) {
+    const v = parseInt($(id).firstElementChild.style.width);
+    $(id).classList.toggle('low', v < 25);
+  }
+  const days = Math.max(1, Math.floor((Date.now() - pet.born) / (24*HOUR)) + 1);
+  $('days').textContent = `陪伴第 ${days} 天`;
+  $('pill').textContent = `🐱 ${pet.log.length} 条日记`;
+  $('log').innerHTML = pet.log.length
+    ? pet.log.map((x) => `<li><time>${x.t}</time><span>${x.text}</span></li>`).join('')
+    : '<li><span>还没有记录，去陪陪她吧。</span></li>';
+  $('btn-sound').textContent = soundOn ? '🔊' : '🔇';
+}
+function say(text) { $('speech').textContent = text; }
+function addLog(text) { pet.log = [{ t: stamp(), text }, ...pet.log].slice(0, 50); save(); }
+let faceTimer, patting = false;
+function flashFace(m, ms, line) {
+  face = m; if (line) say(line); render();
+  clearTimeout(faceTimer);
+  faceTimer = setTimeout(() => { face = 'idle'; render(); }, ms);
+}
+
+const LINES = {
+  idle: ['淑雅安静地蹲着，尾巴一摇一摇。','淑雅歪着头看你，好像在等什么。','淑雅用小爪子洗了洗脸。'],
+  hungry: ['淑雅的肚子咕咕叫了……','淑雅眼巴巴地望着猫碗的方向。'],
+  lonely: ['淑雅蹭了蹭你的手指。','淑雅看起来有点无聊，想让你陪她玩。'],
+  tired: ['淑雅打了个小小的哈欠。','淑雅的眼皮开始打架了……'],
+};
+const moodOf = () => pet.full < 25 ? 'hungry' : pet.mood < 25 ? 'lonely' : pet.energy < 25 ? 'tired' : 'idle';
+
+// actions
+$('btn-feed').onclick = () => {
+  if (pet.full >= 98) { flashFace('sad', 1600, '淑雅吃饱啦，再吃要变成小圆球了。'); play('sad'); return; }
+  pet.full = clamp(pet.full + 30); pet.mood = clamp(pet.mood + 6); save();
+  flashFace('eating', 2200, '吧唧吧唧～淑雅吃得津津有味。');
+  addLog('喂了淑雅一顿饭'); play('eat');
+};
+$('btn-play').onclick = () => {
+  if (pet.energy < 15) { flashFace('sad', 1600, '淑雅累得玩不动了，让她歇歇吧……'); play('sad'); return; }
+  pet.mood = clamp(pet.mood + 25); pet.energy = clamp(pet.energy - 12); pet.full = clamp(pet.full - 5); save();
+  flashFace('excited', 2600, '淑雅追着逗猫棒蹦来蹦去，开心极了！');
+  addLog('陪淑雅玩了逗猫棒'); play('meow');
+};
+function pat() {
+  patting = true; render();
+  setTimeout(() => { patting = false; render(); }, 650);
+  pet.mood = clamp(pet.mood + 10); save();
+  flashFace('happy', 1800, pick(['咕噜咕噜～淑雅很享受。','淑雅眯起眼睛，把头往你手心里顶。']));
+  play('purr');
+}
+$('btn-pat').onclick = pat;
+$('cat').onclick = pat;
+$('btn-sleep').onclick = () => {
+  if (pet.energy > 85) { flashFace('sad', 1600, '淑雅现在精神着呢，不想睡觉。'); play('sad'); return; }
+  pet.energy = clamp(pet.energy + 45); pet.mood = clamp(pet.mood + 4); save();
+  flashFace('sleep', 3000, '淑雅蜷成一团，呼呼地睡着了…… zzz');
+  addLog('哄淑雅睡了一觉'); play('sleep');
+};
+$('btn-reset').onclick = () => {
+  if (!confirm('要重新养一只新的淑雅吗？现在的记录会清空。')) return;
+  pet = { born: Date.now(), seen: Date.now(), full: 80, mood: 80, energy: 80, log: [{ t: stamp(), text: '一只新的小猫来到了你身边' }] };
+  save(); say('喵？这里是哪里呀……你好，我叫李淑雅！'); render();
+};
+$('btn-sound').onclick = () => {
+  soundOn = !soundOn;
+  try { localStorage.setItem('shuya.sound', soundOn ? 'on' : 'off'); } catch {}
+  say(soundOn ? '声音开啦，喵～' : '嘘……淑雅安静下来了。'); render();
+};
+
+// decay + chatter
+setInterval(() => {
+  pet.seen = Date.now();
+  pet.full = clamp(pet.full - .25); pet.mood = clamp(pet.mood - .15); pet.energy = clamp(pet.energy + .4);
+  save(); render();
+}, 30000);
+setInterval(() => { say(pick(LINES[moodOf()])); }, 45000);
+addEventListener('visibilitychange', () => {
+  if (!document.hidden) { pet = readPet(); save(); render(); }
+});
+
+render();
+</script>
+</body>
+</html>
