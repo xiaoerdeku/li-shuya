@@ -23,7 +23,7 @@ html, body {
   :root { --bg: #2B2430; --card: #3A3242; --ink: #F3EDF5; --soft: #453B4E; --muted: #B0A5BC; }
 }
 .stage { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; margin-top: 8px; }
-.floor { width: min(68%, 260px); height: 24px; border-radius: 50%; background: radial-gradient(ellipse, rgba(115,77,100,.25), transparent 72%); margin-top: -34px; filter: blur(3px); }
+.floor { width: min(78%, 300px); height: 18px; border-radius: 50%; background: var(--soft); margin-top: -30px; filter: blur(1px); }
 svg { max-width: 100%; touch-action: manipulation; }
 
 .idle-bob { animation: bob 3.2s ease-in-out infinite; transform-origin: 100px 150px; }
@@ -91,15 +91,20 @@ svg { max-width: 100%; touch-action: manipulation; }
 .days-pill { background: var(--card); border-radius: 999px; padding: 8px 16px; font-size: 13px; }
 .sound-btn, .regen-btn { background: var(--card); border: none; border-radius: 999px; padding: 8px 16px; font-size: 13px; color: var(--pink-dark); font-family: inherit; cursor: pointer; }
 .sound-btn { font-size: 20px; padding: 4px 12px; }
-html,body,button,#cat { touch-action: manipulation; }
-#login { max-width:360px; margin:12vh auto; padding:24px; background:var(--card); border-radius:24px; text-align:center; }
-#login input,#login select,#login button { display:block; width:100%; padding:13px; margin:12px 0; border:1px solid var(--soft); border-radius:12px; font:inherit; color:var(--ink); background:var(--card); }
-#login button { background:var(--pink); color:#382439; font-weight:600; }
-#login-status { font-size:13px; color:var(--muted); }
 </style>
 </head>
 <body>
-<form id="login"><h1>🐱 我们的小家</h1><p>只属于我们的小猫</p><select id="identity" aria-label="选择身份"><option value="jiayu">郭佳煜</option><option value="shuya">李淑雅</option></select><input id="password" type="password" autocomplete="current-password" placeholder="专属密码" required><button id="login-submit" disabled>进入我们的小家</button><p id="login-status" role="status">正在连接…</p></form><div id="app" hidden style="display:none">
+<div id="login" style="position:fixed;inset:0;z-index:99;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;">
+  <div style="font-size:44px">🐱</div>
+  <div style="font-size:19px;font-weight:700;color:var(--ink)">李淑雅 · 双人共养</div>
+  <div style="font-size:13px;color:var(--muted);margin-bottom:8px">输入你们的账号密码，进入同一只淑雅</div>
+  <input id="li-email" type="email" placeholder="邮箱账号" style="width:min(320px,86%);padding:12px 14px;border-radius:12px;border:1.5px solid var(--soft);background:var(--card);color:var(--ink);font-size:15px;font-family:inherit;">
+  <input id="li-pass" type="password" placeholder="密码" style="width:min(320px,86%);padding:12px 14px;border-radius:12px;border:1.5px solid var(--soft);background:var(--card);color:var(--ink);font-size:15px;font-family:inherit;">
+  <button id="li-go" style="width:min(320px,86%);padding:13px;border:none;border-radius:12px;background:var(--pink);color:#fff;font-size:16px;font-weight:600;font-family:inherit;cursor:pointer;">进入淑雅的小窝</button>
+  <div id="li-err" style="font-size:13px;color:#E06D9E;min-height:1.2em;text-align:center"></div>
+  <div style="font-size:11px;color:var(--muted);margin-top:6px">账号由 Firebase Authentication 管理，只允许两位主人访问</div>
+</div>
+<div id="app">
   <div class="stage">
     <div id="cat" role="button" aria-label="摸摸李淑雅"><svg viewBox="0 0 200 200" width="280" height="280" aria-label="李淑雅">
       <g class="idle-bob">
@@ -150,18 +155,17 @@ html,body,button,#cat { touch-action: manipulation; }
   </div>
   <div class="log"><h3>淑雅日记</h3><ul id="log"></ul></div>
 </div>
-<div class="bottom" id="bottom" style="display:none"><div class="bottom-inner">
+<div class="bottom"><div class="bottom-inner">
   <div class="days-pill" id="pill">🐱 0 条日记</div>
   <div style="display:flex;gap:8px">
-    <button class="regen-btn" id="btn-coop">退出登录</button>
-    
+    <button class="regen-btn" id="btn-coop">共养</button>
+    <button class="regen-btn" id="btn-reset">重新养</button>
     <button class="sound-btn" id="btn-sound">🔊</button>
   </div>
 </div></div>
 
 <script type="module">
 'use strict';
-const $ = (id) => document.getElementById(id);
 /* ===== firebase-config ===== */
 // Firebase 配置（li-shuya-couple 项目）
 const firebaseConfig = {
@@ -173,64 +177,92 @@ const firebaseConfig = {
   appId: "1:553070129770:web:2802999561a72700ae9013"
 };
 
-/* Fixed private household. Authentication and rules must be configured in Firebase. */
-const accounts = { jiayu: {email:'jiayu@li-shuya.example',name:'佳煜'}, shuya:{email:'shuya@li-shuya.example',name:'淑雅'} };
-let auth, db, fs, au, roomRef, unsub, myName='', ready=false, busy=false;
-async function init() {
-  const appMod=await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js');
-  fs=await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
-  au=await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
-  const app=appMod.initializeApp(firebaseConfig);
-  db=fs.getFirestore(app); auth=au.getAuth(app);
-  await au.setPersistence(auth,au.browserLocalPersistence);
-  roomRef=fs.doc(db,'pets','couple');
-  $('login-submit').disabled=false;
-  $('login-status').textContent='请选择身份并登录';
-  au.onAuthStateChanged(auth,async user=>{
-    ready=false; if(unsub){unsub();unsub=null;}
-    $('app').style.display='none'; $('bottom').style.display='none'; $('login').hidden=false;
-    const account=Object.values(accounts).find(a=>a.email===user?.email);
-    if(!account){if(user) await au.signOut(auth); return;}
-    myName=account.name;
-    $('login-status').textContent='正在同步小猫…';
-    try {
-      await fs.runTransaction(db,async tx=>{
-        const snap=await tx.get(roomRef);
-        if(!snap.exists()) tx.set(roomRef,{born:Date.now(),seen:Date.now(),full:80,mood:80,energy:80,log:[]});
-      });
-      unsub=fs.onSnapshot(roomRef,snap=>{
-        if(auth.currentUser?.uid!==user.uid || !snap.exists()) return;
-        pet=snap.data(); ready=true; render();
-        $('login').hidden=true; $('app').hidden=false; $('app').style.display='flex'; $('bottom').style.display='flex';
-        $('coop-bar').textContent='💕 双人共养 · '+myName; $('coop-bar').style.display='block';
-      },()=>{ready=false;$('app').style.display='none';$('bottom').style.display='none';$('login').hidden=false;$('login-status').textContent='无法读取共享小猫，请检查数据库权限。';});
-    }catch(e){$('login-status').textContent='同步失败：'+(e.code||e.message)+'。请检查 Firebase 数据库权限。';}
+/* ===== firebase loader ===== */
+let _fb = null, _fs = null, _fa = null;
+async function loadFirebase() {
+  const appMod = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js');
+  const fsMod = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js');
+  const authMod = await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js');
+  _fb = appMod; _fs = fsMod; _fa = authMod;
+}
+
+/* ===== cloud ===== */
+// 共养版核心：云端同一只淑雅 (Firebase Firestore)
+// 结构：rooms/{code} 文档 { born, seen, full, mood, energy, log[], members{} }
+
+
+
+
+let app = null;
+let db = null;
+let auth = null;
+let roomRef = null;
+let unsub = null;
+let onChangeCb = null;
+let pending = {}; // debounce writes
+
+// CONFIG 由页面注入（firebase-config.js）
+async function init(config) {
+  await loadFirebase();
+  app = _fb.initializeApp(config);
+  db = _fs.getFirestore(app);
+  auth = _fa.getAuth(app);
+}
+
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function makeCode() {
+  let s = '';
+  for (let i = 0; i < 6; i++) s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  return s;
+}
+
+async function createRoom(pet) {
+  const code = makeCode();
+  roomRef = _fs.doc(db, 'rooms', code);
+  await _fs.setDoc(roomRef, { ...pet, log: pet.log || [], createdAt: _fs.serverTimestamp() });
+  return code;
+}
+
+async function joinRoom(code) {
+  code = (code || '').trim().toUpperCase();
+  if (!/^[A-Z2-9]{6}$/.test(code)) throw new Error('房间码格式不对');
+  roomRef = _fs.doc(db, 'rooms', code);
+  const snap = await _fs.getDoc(roomRef);
+  if (!snap.exists()) throw new Error('找不到这个房间，检查一下房间码？');
+  return snap.data();
+}
+
+function watch(cb) {
+  onChangeCb = cb;
+  if (unsub) unsub();
+  unsub = _fs.onSnapshot(roomRef, (snap) => {
+    if (snap.exists()) onChangeCb(snap.data());
   });
 }
-$('login').onsubmit=async e=>{
-  e.preventDefault(); $('login-submit').disabled=true;
-  try{await au.signInWithEmailAndPassword(auth,accounts[$('identity').value].email,$('password').value);$('password').value='';}
-  catch(e){$('login-status').textContent='登录失败：'+(e.code||e.message)+'。请检查密码或账号配置。';}
-  finally{$('login-submit').disabled=false;}
-};
-function advance(p){const now=Date.now(),h=Math.max(0,(now-(p.seen||now))/HOUR);return {...p,seen:now,full:clamp(p.full-h*1.2),mood:clamp(p.mood-h*.8),energy:clamp(p.energy+h*2)};}
-async function act(kind){
- if(!ready||busy)return; busy=true;
- try{
- const result=await fs.runTransaction(db,async tx=>{
- const snap=await tx.get(roomRef); if(!snap.exists())throw Error('missing pet');
- const p=advance(snap.data()); let line='',f='happy',sound='purr',log='';
- if(kind==='feed'){if(p.full>=98)return {line:'已经吃饱啦！',f:'sad',sound:'sad'};p.full=clamp(p.full+30);p.mood=clamp(p.mood+6);line='吧唧吧唧～';f='eating';sound='eat';log='喂了淑雅一顿饭';}
- if(kind==='play'){if(p.energy<15)return {line:'太累啦，休息一下吧。',f:'sad',sound:'sad'};p.mood=clamp(p.mood+25);p.energy=clamp(p.energy-12);p.full=clamp(p.full-5);line='开心地追着逗猫棒！';f='excited';sound='meow';log='陪淑雅玩了逗猫棒';}
- if(kind==='pat'){p.mood=clamp(p.mood+10);line='咕噜咕噜～';log='摸了摸淑雅';}
- if(kind==='sleep'){if(p.energy>85)return {line:'现在还不困呢。',f:'sad',sound:'sad'};p.energy=clamp(p.energy+45);p.mood=clamp(p.mood+4);line='呼呼睡着啦…';f='sleep';sound='sleep';log='哄淑雅睡了一觉';}
- p.log=[{t:stamp(),text:myName+' '+log},...(p.log||[])].slice(0,50);tx.set(roomRef,p);return {line,f,sound};
- });flashFace(result.f,2000,result.line);play(result.sound);
- }catch(e){say('同步失败，请稍后重试。');}finally{busy=false;}
-}
-const HOUR = 3600 * 1000, KEY = 'shuya.pet.v1';
 
-const clamp = (v) => Math.max(0, Math.min(100, v));
+function stopWatch() {
+  if (unsub) { unsub(); unsub = null; }
+}
+
+// 只更新数值字段，日志追加由本地先乐观更新，云端为准
+function push(pet) {
+  if (!roomRef) return;
+  const data = {
+    born: pet.born, seen: Date.now(),
+    full: pet.full, mood: pet.mood, energy: pet.energy,
+    log: (pet.log || []).slice(0, 50),
+  };
+  clearTimeout(pending.t);
+  pending.t = setTimeout(async () => {
+    try { await _fs.updateDoc(roomRef, data); }
+    catch (e) { try { await _fs.setDoc(roomRef, data, { merge: true }); } catch {} }
+  }, 400);
+}
+
+
+const HOUR = 3600 * 1000, KEY = 'shuya.pet.v1';
+const $ = (id) => document.getElementById(id);
+const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const stamp = () => { const d = new Date(); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
 
@@ -248,6 +280,7 @@ function readPet() {
 }
 let pet = readPet();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(pet)); } catch {} }
+function syncUp() { if (cloud && coop) push(pet); }
 
 // ---------- sound ----------
 let ctx, soundOn = true;
@@ -287,12 +320,12 @@ const FUR='#FDFBF7', EDGE='#8D8299', EAR='#B9AEC7', EYE='#4A3F55', BOW='#F58BB8'
 let face = 'idle';
 function catSVG(mood, pat) {
   const happy = mood==='happy', sad = mood==='sad', eating = mood==='eating', excited = mood==='excited';
-  const closed = happy || eating || excited || mood==='sleep';
+  const closed = happy || eating;
   const eyes = closed
     ? `<path d="${happy||excited?'M68 62 Q76 52 84 62':'M68 60 Q76 66 84 60'}" fill="none" stroke="${EYE}" stroke-width="3.5" stroke-linecap="round"/>
        <path d="${happy||excited?'M116 62 Q124 52 132 62':'M116 60 Q124 66 132 60'}" fill="none" stroke="${EYE}" stroke-width="3.5" stroke-linecap="round"/>`
-    : `<ellipse cx="76" cy="62" rx="9" ry="${sad?7:11}" fill="url(#clayEye)"/>
-       <ellipse cx="124" cy="62" rx="9" ry="${sad?7:11}" fill="url(#clayEye)"/>
+    : `<ellipse cx="76" cy="62" rx="9" ry="${sad?7:11}" fill="${EYE}"/>
+       <ellipse cx="124" cy="62" rx="9" ry="${sad?7:11}" fill="${EYE}"/>
        <circle cx="79" cy="58" r="3.2" fill="#fff"/><circle cx="127" cy="58" r="3.2" fill="#fff"/>
        ${sad?'<circle cx="80" cy="70" r="3" fill="#9CD3F2" opacity=".9"/><circle cx="126" cy="70" r="2.5" fill="#9CD3F2" opacity=".9"/>':''}`;
   const mouth = sad
@@ -301,38 +334,29 @@ function catSVG(mood, pat) {
     ? `<ellipse cx="100" cy="88" rx="7" ry="5.5" fill="#E88BA8"/>`
     : `<path d="M92 87 Q96 91 100 87 Q104 91 108 87" fill="none" stroke="${EYE}" stroke-width="2.5" stroke-linecap="round"/>`;
   return `<svg viewBox="0 0 200 200" width="280" height="280" aria-label="李淑雅">
-    <defs>
-      <radialGradient id="clayFur" cx="34%" cy="24%" r="82%"><stop stop-color="#fffefb"/><stop offset=".48" stop-color="#f8f1e9"/><stop offset=".82" stop-color="#e2d3d5"/><stop offset="1" stop-color="#c9b6c0"/></radialGradient>
-      <radialGradient id="clayBody" cx="36%" cy="20%" r="85%"><stop stop-color="#fffaf4"/><stop offset=".55" stop-color="#eee2df"/><stop offset="1" stop-color="#c6b2bd"/></radialGradient>
-      <radialGradient id="clayEar" cx="40%" cy="28%" r="85%"><stop stop-color="#f9d7e1"/><stop offset="1" stop-color="#b9809c"/></radialGradient>
-      <linearGradient id="clayBow" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#ffd0e3"/><stop offset=".45" stop-color="#f59abe"/><stop offset="1" stop-color="#cf6395"/></linearGradient>
-      <radialGradient id="clayEye" cx="32%" cy="25%" r="80%"><stop stop-color="#655565"/><stop offset=".65" stop-color="#352b3b"/><stop offset="1" stop-color="#211b28"/></radialGradient>
-      <radialGradient id="clayBlush"><stop stop-color="#f4a6bb" stop-opacity=".85"/><stop offset="1" stop-color="#f4a6bb" stop-opacity="0"/></radialGradient>
-      <filter id="clayShadow" x="-25%" y="-25%" width="150%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#76596e" flood-opacity=".20"/></filter>
-    </defs>
-    <g class="idle-bob" filter="url(#clayShadow)">
-      <path class="tail" d="M158 138 Q185 130 180 105 Q178 92 168 96" fill="none" stroke="#c9b6c0" stroke-width="12" stroke-linecap="round"/>
-      <path class="tail" d="M158 138 Q185 130 180 105 Q178 92 168 96" fill="none" stroke="#f2e7e3" stroke-width="9" stroke-linecap="round"/>
+    <g class="idle-bob">
+      <path class="tail" d="M158 138 Q185 130 180 105 Q178 92 168 96" fill="none" stroke="${EDGE}" stroke-width="11" stroke-linecap="round"/>
+      <path class="tail" d="M158 138 Q185 130 180 105 Q178 92 168 96" fill="none" stroke="${FUR}" stroke-width="8" stroke-linecap="round"/>
       <path d="M176 100 Q174 93 168 96" fill="none" stroke="${EAR}" stroke-width="8" stroke-linecap="round"/>
-      <ellipse cx="100" cy="150" rx="48" ry="35" fill="url(#clayBody)" stroke="#d4c2c8" stroke-width=".8"/>
-      <ellipse cx="82" cy="178" rx="12" ry="8" fill="url(#clayBody)" stroke="#d4c2c8" stroke-width=".7"/>
-      <ellipse cx="118" cy="178" rx="12" ry="8" fill="url(#clayBody)" stroke="#d4c2c8" stroke-width=".7"/>
+      <ellipse cx="100" cy="150" rx="46" ry="34" fill="${FUR}" stroke="${EDGE}" stroke-width="3.5"/>
+      <ellipse cx="82" cy="178" rx="12" ry="8" fill="${FUR}" stroke="${EDGE}" stroke-width="2.5"/>
+      <ellipse cx="118" cy="178" rx="12" ry="8" fill="${FUR}" stroke="${EDGE}" stroke-width="2.5"/>
       <g class="${pat?'headpat':''}">
-        <path d="M52 55 L44 18 L78 36 Z" fill="url(#clayFur)" stroke="#d4c2c8" stroke-width=".8" stroke-linejoin="round"/>
-        <path d="M148 55 L156 18 L122 36 Z" fill="url(#clayFur)" stroke="#d4c2c8" stroke-width=".8" stroke-linejoin="round"/>
-        <path d="M55 48 L51 28 L70 38 Z" fill="url(#clayEar)"/>
-        <path d="M145 48 L149 28 L130 38 Z" fill="url(#clayEar)"/>
-        <ellipse cx="100" cy="66" rx="52" ry="46" fill="url(#clayFur)" stroke="#d4c2c8" stroke-width=".8"/>
+        <path d="M52 55 L44 18 L78 36 Z" fill="${FUR}" stroke="${EDGE}" stroke-width="3.5" stroke-linejoin="round"/>
+        <path d="M148 55 L156 18 L122 36 Z" fill="${FUR}" stroke="${EDGE}" stroke-width="3.5" stroke-linejoin="round"/>
+        <path d="M55 48 L51 28 L70 38 Z" fill="${EAR}"/>
+        <path d="M145 48 L149 28 L130 38 Z" fill="${EAR}"/>
+        <ellipse cx="100" cy="66" rx="52" ry="46" fill="${FUR}" stroke="${EDGE}" stroke-width="3.5"/>
         ${eyes}
-        <ellipse cx="60" cy="80" rx="13" ry="8" fill="url(#clayBlush)"/>
-        <ellipse cx="140" cy="80" rx="13" ry="8" fill="url(#clayBlush)"/>
+        <ellipse cx="60" cy="80" rx="8" ry="4.5" fill="${BLUSH}"/>
+        <ellipse cx="140" cy="80" rx="8" ry="4.5" fill="${BLUSH}"/>
         <path d="M96 76 L104 76 L100 81 Z" fill="#E88BA8"/>
         ${mouth}
-        <path d="M52 70 L34 66 M52 78 L34 80 M148 70 L166 66 M148 78 L166 80" stroke="#b9a6af" stroke-width="1.4" stroke-linecap="round"/>
+        <path d="M52 70 L34 66 M52 78 L34 80 M148 70 L166 66 M148 78 L166 80" stroke="${EDGE}" stroke-width="2" stroke-linecap="round"/>
         <g transform="translate(146 30) rotate(12)">
-          <path d="M0 0 L-14 -8 L-14 8 Z" fill="url(#clayBow)" stroke="#df83a8" stroke-width=".8" stroke-linejoin="round"/>
-          <path d="M0 0 L14 -8 L14 8 Z" fill="url(#clayBow)" stroke="#df83a8" stroke-width=".8" stroke-linejoin="round"/>
-          <circle cx="0" cy="0" r="4.5" fill="url(#clayBow)"/>
+          <path d="M0 0 L-14 -8 L-14 8 Z" fill="${BOW}" stroke="${BOWD}" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M0 0 L14 -8 L14 8 Z" fill="${BOW}" stroke="${BOWD}" stroke-width="2.5" stroke-linejoin="round"/>
+          <circle cx="0" cy="0" r="4.5" fill="${BOWD}"/>
         </g>
         ${excited?`<g fill="${BOW}">
           <path class="heart h1" d="M30 40 c-3,-5 -10,-4 -10,2 c0,5 8,9 10,11 c2,-2 10,-6 10,-11 c0,-6 -7,-7 -10,-2 z"/>
@@ -345,8 +369,23 @@ function catSVG(mood, pat) {
   </svg>`;
 }
 
+// ---------- coop ----------
+const COOP_KEY = 'shuya.coop.v1';
+let coop = null;
+try { coop = JSON.parse(localStorage.getItem(COOP_KEY)); } catch {}
+let myName = '';
+try { myName = localStorage.getItem('shuya.me') || ''; } catch {}
+let cloud = false;
+
+function coopBanner() {
+  const el = $('coop-bar');
+  if (coop && coop.code) {
+    el.innerHTML = (myName ? '🏠 ' + myName + ' 正在陪淑雅' : '双人共养中') + ' · 房间 <b>' + coop.code + '</b>'; 
+    el.style.display = 'block';
+  } else el.style.display = 'none';
+}
+
 // ---------- ui ----------
-function escapeText(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function render() {
   $('cat').innerHTML = catSVG(face, patting);  $('bar-full').firstElementChild.style.width = pet.full + '%';
   $('bar-mood').firstElementChild.style.width = pet.mood + '%';
@@ -359,12 +398,14 @@ function render() {
   $('days').textContent = `陪伴第 ${days} 天`;
   $('pill').textContent = `🐱 ${pet.log.length} 条日记`;
   $('log').innerHTML = pet.log.length
-    ? pet.log.map((x) => `<li><time>${escapeText(x.t)}</time><span>${escapeText(x.text)}</span></li>`).join('')
+    ? pet.log.map((x) => `<li><time>${x.t}</time><span>${x.text}</span></li>`).join('')
     : '<li><span>还没有记录，去陪陪她吧。</span></li>';
   $('btn-sound').textContent = soundOn ? '🔊' : '🔇';
 }
 function say(text) { $('speech').textContent = text; }
-
+function addLog(text) {
+  pet.log = [{ t: stamp(), text: (myName ? myName + ' ' : '') + text }, ...pet.log].slice(0, 50); save(); push(pet);
+}
 let faceTimer, patting = false;
 function flashFace(m, ms, line) {
   face = m; if (line) say(line); render();
@@ -381,20 +422,140 @@ const LINES = {
 const moodOf = () => pet.full < 25 ? 'hungry' : pet.mood < 25 ? 'lonely' : pet.energy < 25 ? 'tired' : 'idle';
 
 // actions
-$('btn-feed').onclick=()=>act('feed');
-$('btn-play').onclick=()=>act('play');
-$('btn-pat').onclick=$('cat').onclick=()=>act('pat');
-$('btn-sleep').onclick=()=>act('sleep');
+$('btn-feed').onclick = () => {
+  if (pet.full >= 98) { flashFace('sad', 1600, '淑雅吃饱啦，再吃要变成小圆球了。'); play('sad'); return; }
+  pet.full = clamp(pet.full + 30); pet.mood = clamp(pet.mood + 6); save(); syncUp();
+  flashFace('eating', 2200, '吧唧吧唧～淑雅吃得津津有味。');
+  addLog('喂了淑雅一顿饭'); play('eat');
+};
+$('btn-play').onclick = () => {
+  if (pet.energy < 15) { flashFace('sad', 1600, '淑雅累得玩不动了，让她歇歇吧……'); play('sad'); return; }
+  pet.mood = clamp(pet.mood + 25); pet.energy = clamp(pet.energy - 12); pet.full = clamp(pet.full - 5); save(); syncUp();
+  flashFace('excited', 2600, '淑雅追着逗猫棒蹦来蹦去，开心极了！');
+  addLog('陪淑雅玩了逗猫棒'); play('meow');
+};
+function pat() {
+  patting = true; render();
+  setTimeout(() => { patting = false; render(); }, 650);
+  pet.mood = clamp(pet.mood + 10); save(); syncUp();
+  flashFace('happy', 1800, pick(['咕噜咕噜～淑雅很享受。','淑雅眯起眼睛，把头往你手心里顶。']));
+  play('purr');
+}
+$('btn-pat').onclick = pat;
+$('cat').onclick = pat;
+$('btn-sleep').onclick = () => {
+  if (pet.energy > 85) { flashFace('sad', 1600, '淑雅现在精神着呢，不想睡觉。'); play('sad'); return; }
+  pet.energy = clamp(pet.energy + 45); pet.mood = clamp(pet.mood + 4); save(); syncUp();
+  flashFace('sleep', 3000, '淑雅蜷成一团，呼呼地睡着了…… zzz');
+  addLog('哄淑雅睡了一觉'); play('sleep');
+};
+$('btn-reset').onclick = () => {
+  if (!confirm('要重新养一只新的淑雅吗？现在的记录会清空。')) return;
+  pet = { born: Date.now(), seen: Date.now(), full: 80, mood: 80, energy: 80, log: [{ t: stamp(), text: '一只新的小猫来到了你身边' }] };
+  save(); say('喵？这里是哪里呀……你好，我叫李淑雅！'); render();
+};
 $('btn-sound').onclick = () => {
   soundOn = !soundOn;
   try { localStorage.setItem('shuya.sound', soundOn ? 'on' : 'off'); } catch {}
   say(soundOn ? '声音开啦，喵～' : '嘘……淑雅安静下来了。'); render();
 };
 
-$('btn-coop').onclick=()=>au.signOut(auth);
-setInterval(()=>{if(ready){pet=advance(pet);render();}},30000);
-setInterval(()=>{if(ready)say(pick(LINES[moodOf()]));},45000);
-init().catch(e=>{$('login-status').textContent='连接 Firebase 失败：'+(e.code||e.message);});
+// coop 按钮改为切换主人（登录版）
+$('btn-coop').onclick = () => {
+  const what = prompt('要切换主人吗？输入 t 退出当前登录：', '');
+  if (what == null) return;
+  const v = what.trim().toUpperCase();
+  if (v === 'T') { _fa.signOut(auth).then(() => location.reload()); return; }
+  say('现在你们共用固定房间，登录进来就能一起养淑雅啦');
+};
+
+// decay + chatter
+setInterval(() => {
+  pet.seen = Date.now();
+  pet.full = clamp(pet.full - .25); pet.mood = clamp(pet.mood - .15); pet.energy = clamp(pet.energy + .4);
+  save(); syncUp(); render();
+}, 30000);
+setInterval(() => { say(pick(LINES[moodOf()])); }, 45000);
+addEventListener('visibilitychange', () => {
+  if (!document.hidden) { pet = readPet(); save(); render(); }
+});
+
+// ---------- 登录 ----------
+const ROOM = 'SHUYA';  // 固定房间：两位主人共养同一只
+let me = null;         // { email, name }
+const NAME_MAP = {
+  'jiayu@li-shuya.example': '郭佳煜',
+  'shuya@li-shuya.example': '李淑雅',
+};
+
+function showApp() {
+  document.getElementById('login').style.display = 'none';
+}
+
+function tryAutoLogin() {
+  // Firebase 自动恢复会话
+  init(firebaseConfig).then(() => {
+    const user = auth.currentUser;
+    if (user) {
+      me = { email: user.email, name: NAME_MAP[user.email] || user.email.split('@')[0] };
+      showApp();
+      enterRoom();
+    }
+  }).catch(() => {});
+}
+
+function enterRoom() {
+  myName = me.name;
+  try { localStorage.setItem('shuya.me', myName); } catch {}
+  joinRoom(ROOM).then((remote) => {
+    pet = remote; save();
+    coop = { code: ROOM };
+    try { localStorage.setItem(COOP_KEY, JSON.stringify(coop)); } catch {}
+    cloud = true;
+    render(); coopBanner();
+    watch((data) => {
+      const mine = JSON.stringify({ full: pet.full, mood: pet.mood, energy: pet.energy, logLen: pet.log.length });
+      pet = { ...pet, ...data };
+      const nowMine = JSON.stringify({ full: pet.full, mood: pet.mood, energy: pet.energy, logLen: pet.log.length });
+      if (mine !== nowMine) render();
+    });
+    push(pet);
+  }).catch((e) => {
+    // 房间不存在 → 创建
+    createRoom({ ...pet, seen: Date.now() }).then(() => {
+      coop = { code: ROOM };
+      try { localStorage.setItem(COOP_KEY, JSON.stringify(coop)); } catch {}
+      cloud = true;
+      push(pet);
+      render(); coopBanner();
+      watch((data) => { pet = { ...pet, ...data }; render(); });
+    }).catch(() => say(e.message || '云端连接失败'));
+  });
+}
+
+document.getElementById('li-go').onclick = async () => {
+  const email = document.getElementById('li-email').value.trim().toLowerCase();
+  const pass = document.getElementById('li-pass').value;
+  const err = document.getElementById('li-err');
+  err.textContent = '';
+  if (!email || !pass) { err.textContent = '请输入邮箱和密码'; return; }
+  try {
+    if (!auth) await init(firebaseConfig);
+    const cred = await _fa.signInWithEmailAndPassword(auth, email, pass);
+    me = { email: cred.user.email, name: NAME_MAP[cred.user.email] || cred.user.email.split('@')[0] };
+    showApp();
+    enterRoom();
+  } catch (e) {
+    const code = e.code || '';
+    if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found')) err.textContent = '账号或密码不对';
+    else if (code.includes('too-many-requests')) err.textContent = '试太多次了，休息一会儿再试';
+    else err.textContent = '登录失败：' + (code || e.message).slice(0, 40);
+  }
+};
+document.getElementById('li-pass').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') document.getElementById('li-go').click(); });
+
+tryAutoLogin();
+render();
 </script>
 </body>
 </html>
