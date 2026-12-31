@@ -1,13 +1,24 @@
-// A narrow, anonymous guest client for a single existing public Firestore room.
+// A narrow, anonymous guest client for public Firestore rooms.
 // The same Firestore rules apply here and in the GitHub Pages Web SDK client.
 const ORIGIN = 'https://xiaoerdeku.github.io';
-const DOC = 'https://firestore.googleapis.com/v1/projects/li-shuya-couple/databases/(default)/documents/rooms/SHUYA_PUBLIC';
-const acts = {
-  feed: ['喂了淑雅一顿饭', 30, 6, 0],
-  play: ['陪淑雅玩了逗猫棒', -5, 25, -12],
-  pat:  ['摸了摸淑雅', 0, 10, 0],
-  sleep:['哄淑雅睡了一觉', 0, 4, 45]
+const BASE = 'https://firestore.googleapis.com/v1/projects/li-shuya-couple/databases/(default)/documents/rooms/';
+// pet: 'cat' (李淑雅) or 'dog' (甲鱼). Each has its own Firestore document.
+const PETS = {
+  cat: { doc: BASE + 'SHUYA_PUBLIC', label: '淑雅', acts: {
+    feed: ['喂了淑雅一顿饭', 30, 6, 0],
+    play: ['陪淑雅玩了逗猫棒', -5, 25, -12],
+    pat:  ['摸了摸淑雅', 0, 10, 0],
+    sleep:['哄淑雅睡了一觉', 0, 4, 45]
+  } },
+  dog: { doc: BASE + 'SHUYA_DOG_PUBLIC', label: '甲鱼', acts: {
+    feed: ['喂了甲鱼一颗大骨头', 30, 6, 0],
+    play: ['陪甲鱼玩扔球游戏', -5, 25, -12],
+    pat:  ['摸了摸甲鱼', 0, 10, 0],
+    sleep:['哄甲鱼睡了一觉', 0, 4, 45]
+  } }
 };
+const DEFAULT_PET = 'cat';
+function petOf(input) { return PETS[input.pet || DEFAULT_PET]; }
 const clamp = x => Math.min(100, Math.max(0, Math.round(x)));
 const bad = (code, status=400) => Object.assign(new Error(code), {status});
 const binary = str => Uint8Array.from(atob(str), c => c.charCodeAt(0));
@@ -75,29 +86,29 @@ function decode(d) {
   });
   return p;
 }
-function care(p, input) {
+function care(p, input, spec) {
   const now=Date.now(), h=Math.max(0,(now-p.seen)/3600000);
   const full=clamp(p.full-1.2*h), mood=clamp(p.mood-0.8*h), energy=clamp(p.energy+2*h);
   const {action,name}=input;
   if((action==='feed' && full>=98) || (action==='play' && energy<15) || (action==='sleep' && energy>85))
     throw bad('changed',409);
-  const [line,df,dm,de]=acts[action];
+  const [line,df,dm,de]=spec.acts[action];
   const t=new Date(now+8*3600000).toISOString().slice(11,16);
   const log=[{t,text:name+' '+line},...p.log].slice(0,50);
   return {born:p.born,seen:now,full:clamp(full+df),mood:clamp(mood+dm),energy:clamp(energy+de),log};
 }
-async function room(id,input) {
+async function room(id,input,spec) {
   const headers={Authorization:'Bearer '+id,'Content-Type':'application/json'};
   for(let attempt=0;attempt<3;attempt++) {
-    const read=await upstream(DOC,{method:'GET',headers});
+    const read=await upstream(spec.doc,{method:'GET',headers});
     if(!read.ok) throw bad(read.status===401?'session':'read',read.status===401?401:503);
     const pet=decode(read.body);
     if(input.op==='read') return pet;
     // Only retry definite conflicts. A timeout could have occurred after a successful write.
     const version=read.body.updateTime;
     if(!version) throw bad('read',503);
-    const patch=await upstream(DOC+'?currentDocument.updateTime='+encodeURIComponent(version),{
-      method:'PATCH',headers,body:JSON.stringify(encode(care(pet,input)))
+    const patch=await upstream(spec.doc+'?currentDocument.updateTime='+encodeURIComponent(version),{
+      method:'PATCH',headers,body:JSON.stringify(encode(care(pet,input,spec)))
     });
     if(patch.ok) return decode(patch.body);
     if(patch.status===401) throw bad('session',401);
@@ -129,17 +140,19 @@ async function inputFor(req) {
   }
   let input;
   try {input=JSON.parse(str+decoder.decode());} catch {throw bad('input');}
-  if(!input||!['read','care'].includes(input.op)||Object.keys(input).some(k=>!['op','name','action','ticket'].includes(k))) throw bad('input');
+  if(!input||!['read','care'].includes(input.op)||Object.keys(input).some(k=>!['op','name','action','ticket','pet'].includes(k))) throw bad('input');
+  if(input.pet!==undefined && !Object.prototype.hasOwnProperty.call(PETS,input.pet)) throw bad('input');
+  const spec=petOf(input);
   if(input.ticket!==undefined && (typeof input.ticket!=='string'||input.ticket.length>5200))throw bad('input');
   if(input.op==='care') {
-    if(typeof input.action!=='string' || !Object.prototype.hasOwnProperty.call(acts,input.action) ||
+    if(typeof input.action!=='string' || !Object.prototype.hasOwnProperty.call(spec.acts,input.action) ||
        typeof input.name!=='string' || !input.name.trim() || input.name.length>20 ||
        /[\x00-\x1f\x7f\u2028\u2029]/u.test(input.name))throw bad('input');
     input.name=input.name.trim();
   }
   return input;
 }
-const HOME = '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>淑雅的小窝 · 共养同步</title><style>body{margin:0;min-height:100svh;display:grid;place-content:center;text-align:center;background:#fdf3f7;color:#4a3f55;font:16px/1.7 system-ui}main{max-width:23rem;padding:24px}h1{font-size:1.35rem}a{display:inline-block;padding:10px 22px;border-radius:24px;background:#984169;color:white;font-weight:600;text-decoration:none}svg{width:100px}</style><main><svg viewBox="0 0 100 90" fill="#fffaf5" stroke="#756179" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M16 38 17 10Q18 5 37 23Q50 19 63 23Q82 5 83 10L84 38C107 96 -7 96 16 38Z"/><path d="M28 48q4-7 9 0m26 0q4-7 9 0M44 55q5 7 6 0 3 7 6 0"/><path d="M23 56h8m38 0h8" stroke="#f5a7b8" stroke-width="5"/></svg><h1>淑雅的小窝</h1><p>这里是公共小窝的备用同步服务。回到养猫页面，看到「公共共养中」就能一起照顾淑雅了。</p><a href="https://xiaoerdeku.github.io/li-shuya/">回到小窝</a></main></html>';
+const HOME = '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>淑雅的小窝 · 共养同步</title><style>body{margin:0;min-height:100svh;display:grid;place-content:center;text-align:center;background:#fdf3f7;color:#4a3f55;font:16px/1.7 system-ui}main{max-width:23rem;padding:24px}h1{font-size:1.35rem}a{display:inline-block;padding:10px 22px;border-radius:24px;background:#984169;color:white;font-weight:600;text-decoration:none}svg{width:100px}</style><main><svg viewBox="0 0 100 90" fill="#fffaf5" stroke="#756179" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M16 38 17 10Q18 5 37 23Q50 19 63 23Q82 5 83 10L84 38C107 96 -7 96 16 38Z"/><path d="M28 48q4-7 9 0m26 0q4-7 9 0M44 55q5 7 6 0 3 7 6 0"/><path d="M23 56h8m38 0h8" stroke="#f5a7b8" stroke-width="5"/></svg><h1>淑雅的小窝</h1><p>这里是公共小窝的备用同步服务。回到养猫页面，看到「公共共养中」就能一起照顾淑雅和甲鱼了。</p><a href="https://xiaoerdeku.github.io/li-shuya/">回到小窝</a></main></html>';
 export default {
   async fetch(req,env) {
     const url = new URL(req.url);
@@ -157,9 +170,8 @@ export default {
       checkRate(req,input.op);
       if(!input.ticket) checkRate(req,'login');
       const auth=await guest(env,input.ticket,input.op==='care');
-      const pet=await room(auth.id,input);
+      const pet=await room(auth.id,input,petOf(input));
       return reply({pet,ticket:auth.ticket});
     }catch(e){return e.status && e.status>=400 && e.status<=599 ? reply({error:e.message},e.status) : reply({error:'connection'},503);}
   }
 };
-
