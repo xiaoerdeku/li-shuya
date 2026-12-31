@@ -398,6 +398,44 @@ h2 {letter-spacing:.015em; font-size:21px; font-weight:800}
 @keyframes pet-greet {0%,100%{transform:translateX(0)} 35%,70%{transform:translateX(var(--toward))}}
 @keyframes pet-stretch {0%,100%{transform:scale(1)} 45%{transform:scale(1.06,.94)}}
 @media(prefers-reduced-motion:reduce){.resident[data-auto],.resident[data-auto] .model{animation:none!important}}
+
+/* Shared scene control stays between the two pets, separate from care actions. */
+#btn-hug {
+  position:absolute; z-index:2; left:50%; bottom:6.8%; translate:-50% 0;
+  padding:0 18px; min-height:46px; min-width:108px; border-radius:30px;
+  border:2px solid #fff8ef; color:white; background:linear-gradient(#ff8990,#e74c66);
+  box-shadow:0 3px 0 #c44756,0 7px 12px #90334044,inset 0 2px 1px #ffb8ac;
+  font-weight:750; font-size:16px; letter-spacing:.06em; text-shadow:0 1px 1px #a73a4280;
+  transition:transform .16s, opacity .18s;
+}
+#btn-hug .icon {width:21px; height:21px; filter:drop-shadow(0 2px 0 #c74564)}
+#btn-hug:active:not(:disabled) {box-shadow:0 1px 0 #c44756,0 4px 6px #90334033}
+#btn-hug[aria-busy=true] .icon {animation:heart-beat .8s ease-in-out infinite alternate}
+@keyframes heart-beat {to {transform:scale(.75)}}
+@media(hover:hover){#btn-hug:hover:not(:disabled){transform:translateY(-2px)}}
+@media(max-width:785px){
+  #btn-hug {min-width:92px; min-height:42px; font-size:15px; bottom:4%; padding-inline:14px}
+}
+@media(max-width:620px){
+  #btn-hug {min-width:81px; min-height:38px; padding-inline:12px; bottom:3.4%; font-size:14px; gap:5px}
+  #btn-hug .icon {width:17px; height:17px}
+  #btn-hug::before {content:""; position:absolute; inset:-5px -2px; border-radius:inherit}
+}
+@media(max-width:355px){#btn-hug{min-width:74px; padding-inline:9px; bottom:2.8%}}
+.welcome #btn-hug {display:none}
+#hug-scene {position:absolute; inset:0; width:100%; height:100%; pointer-events:none}
+.room .speech {transition:opacity .16s}
+.room.hugging :is(.pet,.ground,.light) {visibility:hidden}
+.room.hugging :is(.speech,#btn-hug) {opacity:0; pointer-events:none}
+.room.hugging .resident {pointer-events:none}
+#hug-message {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+}
+#hug-message.notice {
+  width:max-content; max-width:90%; height:auto; clip-path:none; left:50%; translate:-50% 0;
+  bottom:26%; text-align:center; font-size:13px; background:#fffaf1; color:#863a37;
+  box-shadow:0 3px 14px #822d2626; padding:8px 12px; border-radius:14px;
+}
 </style>
 </head>
 <body class="welcome">
@@ -453,6 +491,11 @@ h2 {letter-spacing:.015em; font-size:21px; font-weight:800}
         </span>
       </button>
     </div>
+    <canvas id="hug-scene" aria-hidden="true" hidden></canvas>
+    <button id="btn-hug" type="button" title="让淑雅和甲鱼抱抱，一起看烟花">
+      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-heart"/></svg>抱抱
+    </button>
+    <span id="hug-message" role="status"></span>
   </section>
   <section id="login">
     <h1><span class="toy house" aria-hidden="true"></span>淑雅和甲鱼的小窝</h1>
@@ -1062,6 +1105,7 @@ function showApp() {
   $('login').style.display = 'none';
   updateControls();
   render(); coopBanner();
+  prepareHug().catch(() => {}); // An asset failure never blocks the main game.
 }
 $('cancel-rename').onclick = showApp;
 for (const suffix of ['', '-dog']) {
@@ -1252,7 +1296,7 @@ function stopAuto(id) {
   pose(id,id==='cat'?face:dogFace);
 }
 function canAuto(id) {
-  return started && myName && !connecting && !document.hidden &&
+  return started && myName && !hugSession && !connecting && !document.hidden &&
     !document.body.classList.contains('welcome') &&
     !(id==='cat'?busy:dogBusy||dogLoading) &&
     (id==='cat'?face:dogFace)==='idle' && !autoState[id];
@@ -1287,6 +1331,60 @@ document.addEventListener('pointerdown',e=>{
   if(e.target.closest('button')) {stopAuto('cat');stopAuto('dog');}
 },true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stopAuto('cat');stopAuto('dog');}});
+
+// A hug is entirely local. No care action, diary update, or shared room write.
+let hugReady, hugSession, hugNoticeTimer;
+const hugButton = $('btn-hug'), hugCanvas = $('hug-scene'), hugMessage = $('hug-message');
+function prepareHug() {
+  return hugReady ??= import('./hug.js').then(m => m.prepare()).catch(error => {
+    hugReady = undefined;
+    throw error;
+  });
+}
+function endHug() {
+  if (!hugSession) return;
+  hugSession.abort();
+  hugSession = null;
+  hugCanvas.hidden = true;
+  hugCanvas.parentElement.classList.remove('hugging');
+  hugButton.disabled = false;
+  hugButton.removeAttribute('aria-busy');
+  hugMessage.textContent = '';
+}
+hugButton.onclick = async () => {
+  if (hugSession || document.hidden || document.body.classList.contains('welcome')) return;
+  stopAuto('cat'); stopAuto('dog');
+  clearTimeout(hugNoticeTimer);
+  hugMessage.classList.remove('notice');
+  const controller = hugSession = new AbortController();
+  hugButton.disabled = true;
+  hugButton.setAttribute('aria-busy', 'true');
+  hugMessage.textContent = '正在准备抱抱…';
+  try {
+    const playScene = await timed(prepareHug(), 12000);
+    if (controller.signal.aborted) return;
+    hugMessage.textContent = '淑雅和甲鱼抱在一起，窗外绽放了烟花。';
+    hugCanvas.hidden = false;
+    hugCanvas.parentElement.classList.add('hugging');
+    await playScene(hugCanvas, controller.signal);
+    if (hugSession === controller) endHug();
+  } catch {
+    if (hugSession !== controller) return;
+    endHug();
+    hugMessage.classList.add('notice');
+    hugMessage.textContent = '抱抱动画没加载好，请再试一次。';
+    hugNoticeTimer = setTimeout(() => {
+      hugMessage.classList.remove('notice');
+      hugMessage.textContent = '';
+    }, 3200);
+  }
+};
+document.addEventListener('click', event => {
+  if (event.target.closest('.act,#btn-punish-dog,#btn-coop,#btn-reset')) endHug();
+}, true);
+document.addEventListener('keydown', event => { if (event.key === 'Escape') endHug(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) endHug(); });
+addEventListener('pagehide', endHug);
 function resumeSync() {
   if(!started || busy || connecting || document.hidden) return;
   if(route==='backup') { clearTimeout(checkTimer); checkBackup(); if (cloud) syncDog(); }
