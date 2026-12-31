@@ -173,6 +173,7 @@ button:disabled { opacity: .55; cursor: default; }
       <button class="act" id="btn-play-dog"><span class="em">⚽</span>玩耍</button>
       <button class="act" id="btn-pat-dog"><span class="em">🤚</span>摸摸</button>
       <button class="act" id="btn-sleep-dog"><span class="em">🌙</span>哄睡</button>
+      <button class="act" id="btn-punish-dog"><span class="em">📏</span>惩罚</button>
     </div>
   </div>
   <div class="logs-two">
@@ -212,6 +213,7 @@ const requested = new URLSearchParams(location.search).get('sync');
 let sdk, ref, dogRef, initializing, ticket = '', dogTicket = '', preferred = 'backup';
 let route = '', epoch = 0, unsub, retryTimer, checkTimer, watchTimer;
 let failures = 0, revision = 0, polling = false, reconnectPending = false;
+let dogTimer, dogNopet = false;
 try {
   ticket = localStorage.getItem(TICKET_KEY) || '';
   dogTicket = localStorage.getItem(DOG_TICKET_KEY) || '';
@@ -414,24 +416,30 @@ async function careDog(action, delta, text) {
   // dogCloud: only when the relay accepted pet:'dog' (deployed backend supports it)
   if (!dogCloud) { dog = applyDogCare2(dog, delta, entry); saveDog(); render(); return; }
   dogBusy = true;
+  let refresh = 7000;
   try {
     // 甲鱼始终走同步中转：它负责在首次访问时自动创建房间（cat 与 dog 各一间）
     const saved = await relay({op:'care', action, name}, true, 'dog');
     dog = agedDog(saved); saveDog(); render();
   } catch (e) {
     if (e.message === 'nopet') {
+      // A 400 on a dog care can mean an old relay without pet:'dog', or one that does not know this action yet.
+      let dogReadOk = false;
+      try { dog = agedDog(await relay({op:'read'}, true, 'dog')); dogReadOk = true; saveDog(); render(); } catch {}
+      if (dogReadOk) { sayDog('云端还没更新到这个动作，稍后再试一次吧。'); return; }
       // Relay is still an older build: keep 甲鱼 purely local for now.
-      dogCloud = false;
+      dogCloud = false; dogNopet = true;
       dog = applyDogCare2(dog, delta, entry); saveDog(); render();
       sayDog('甲鱼先记在本机啦（云端同步等下次更新）');
       return;
     }
-    if (e.message === 'changed') sayDog('甲鱼的状态变了，正在更新…');
+    if (e.message === 'changed') { sayDog('甲鱼的状态变了，正在更新…'); refresh = 800; }
     else { sayDog('这次互动还没确认，正在重新连接。请稍后看日记。'); reconnectPending = true; }
     if (e.message !== 'changed') preferred = route === 'direct' ? 'backup' : 'direct';
   } finally {
     dogBusy = false;
     if (reconnectPending) { reconnectPending = false; connectCloud(); }
+    else if (cloud) scheduleDogSync(refresh);
   }
 }
 const HOUR = 3600 * 1000, KEY = 'shuya.public.local.pet.v1';
@@ -478,6 +486,8 @@ function play(name) {
   else if (name === 'sleep') { chirp(320,0,.5,.08,'sine',-140); chirp(240,.4,.7,.07,'sine',-100); }
   else if (name === 'sad') { chirp(480,0,.3,.12,'triangle',-200); chirp(300,.25,.4,.1,'triangle',-120); }
   else if (name === 'tap') chirp(660,0,.09,.1,'sine',180);
+  else if (name === 'bark') { chirp(240,0,.1,.14,'square',70); chirp(190,.16,.16,.12,'square',-50); }
+  else if (name === 'whine') { chirp(620,0,.25,.09,'sine',-180); chirp(520,.22,.3,.08,'sine',-150); }
 }
 
 // ---------- the cat (SVG) ----------
@@ -716,9 +726,14 @@ $('btn-sleep').onclick = () => {
 };
 $('btn-reset').onclick = () => {
   if (cloud || connecting) return;
-  if (!confirm('要重新养一只新的淑雅吗？现在的记录会清空。')) return;
-  pet = { born: Date.now(), seen: Date.now(), full: 80, mood: 80, energy: 80, log: [{ t: stamp(), text: '一只新的小猫来到了你身边' }] };
-  save(); say('喵？这里是哪里呀……你好，我叫李淑雅！'); render();
+  if (!confirm('要重新养一只新的淑雅和甲鱼吗？现在的记录会清空。')) return;
+  const now = Date.now();
+  pet = { born: now, seen: now, full: 80, mood: 80, energy: 80, log: [{ t: stamp(), text: '一只新的小猫来到了你身边' }] };
+  dog = { born: now, seen: now, full: 80, mood: 80, energy: 80, log: [{ t: stamp(), text: '一只新的小狗来到了你身边' }] };
+  save(); saveDog();
+  say('喵？这里是哪里呀……你好，我叫李淑雅！');
+  sayDog('汪？这里是哪里呀……你好，我叫甲鱼！');
+  render();
 };
 $('btn-sound').onclick = () => {
   soundOn = !soundOn;
@@ -740,7 +755,7 @@ $('btn-play-dog').onclick = () => {
   if (dog.energy < 15) { flashDogFace('sad', 1600, '甲鱼跑不动了，让它歇一会儿吧……'); play('sad'); return; }
   careDog('play', { mood: 25, energy: -12, full: -5 }, '陪甲鱼玩扔球游戏');
   flashDogFace('excited', 2600, '汪！甲鱼追着球飞奔出去，尾巴摇成螺旋桨！');
-  play('meow');
+  play('bark');
 };
 function patDog() {
   if (dogBusy || connecting) return;
@@ -748,7 +763,7 @@ function patDog() {
   setTimeout(() => { dogPatting = false; render(); }, 650);
   careDog('pat', { mood: 10 }, '摸了摸甲鱼');
   flashDogFace('happy', 1800, pick(['汪汪～甲鱼开心地摇尾巴。','甲鱼把头往你手心里拱，耳朵都贴到后面了。']));
-  play('purr');
+  play('whine');
 }
 $('btn-pat-dog').onclick = patDog;
 $('dog').onclick = patDog;
@@ -758,6 +773,13 @@ $('btn-sleep-dog').onclick = () => {
   careDog('sleep', { energy: 45, mood: 4 }, '哄甲鱼睡了一觉');
   flashDogFace('sleep', 3000, '甲鱼盘成一团，呼呼地睡着了…… zzz');
   play('sleep');
+};
+$('btn-punish-dog').onclick = () => {
+  if (dogBusy || connecting) return;
+  if (dog.mood <= 5) { flashDogFace('sad', 1600, '甲鱼已经蔫蔫的了，就别再罚它啦。'); play('sad'); return; }
+  careDog('punish', { mood: -25 }, '罚甲鱼面壁思过');
+  flashDogFace('sad', 2400, pick(['呜……甲鱼耷拉着耳朵，乖乖面壁思过。', '甲鱼委屈巴巴地坐好，尾巴都垂下来了。']));
+  play('whine');
 };
 
 // ---------- 登录 / 昵称 ----------
@@ -779,9 +801,27 @@ function status(label) {
   coopBanner();
 }
 function stopWatching() {
-  clearTimeout(retryTimer); clearTimeout(checkTimer); clearTimeout(watchTimer);
+  clearTimeout(retryTimer); clearTimeout(checkTimer); clearTimeout(watchTimer); clearTimeout(dogTimer);
   if(unsub) { unsub(); unsub=null; }
   polling=false;
+}
+function scheduleDogSync(delay=7000) {
+  clearTimeout(dogTimer);
+  if (!cloud || dogNopet || document.hidden || connecting) return;
+  dogTimer=setTimeout(syncDog,delay);
+}
+async function syncDog() {
+  if (!cloud || dogNopet || dogBusy || connecting || document.hidden) return;
+  const run=epoch;
+  let ok=false;
+  try {
+    const data=await relay({op:'read'}, true, 'dog');
+    if (run===epoch && !dogBusy) { dog=agedDog(data); dogCloud=true; saveDog(); render(); ok=true; }
+  } catch (e) {
+    if (e.message==='nopet') dogNopet=true;
+  } finally {
+    if (run===epoch) scheduleDogSync(ok?7000:20000);
+  }
 }
 function scheduleCheck(delay=7000) {
   clearTimeout(checkTimer);
@@ -796,9 +836,6 @@ async function checkBackup() {
     const data=await relay({op:'read'});
     if(run===epoch && !busy && before===revision) {
       pet=agedPet(data); render();
-    }
-    if (run===epoch && !dogBusy) {
-      relay({op:'read'}, true, 'dog').then(d => { if (run===epoch && !dogBusy) { dog=agedDog(d); dogCloud=true; render(); } }).catch(()=>{});
     }
   } catch {
     if(run===epoch && before===revision && !busy) {
@@ -828,7 +865,6 @@ function watchDirect() {
     if(!busy && !snap.metadata.hasPendingWrites) {
       pet=agedPet(snap.data());render();
     }
-    if(!dogBusy) relay({op:'read'}, true, 'dog').then(d => { if(run===epoch && !dogBusy) { dog=agedDog(d); dogCloud=true; render(); } }).catch(()=>{});
   },recover);
 }
 function setConnecting(value) {
@@ -836,7 +872,7 @@ function setConnecting(value) {
   $('li-go').disabled=value;
   $('li-name').disabled=value;
   $('li-err').textContent=value?'正在连接公共小窝…':'';
-  for(const id of ['btn-feed','btn-play','btn-sleep','btn-pat','btn-coop','btn-feed-dog','btn-play-dog','btn-sleep-dog','btn-pat-dog']) $(id).disabled=value;
+  for(const id of ['btn-feed','btn-play','btn-sleep','btn-pat','btn-coop','btn-feed-dog','btn-play-dog','btn-sleep-dog','btn-pat-dog','btn-punish-dog']) $(id).disabled=value;
   $('cat').style.pointerEvents=value?'none':''; $('dog').style.pointerEvents=value?'none':'';
 }
 async function connectCloud() {
@@ -860,12 +896,14 @@ async function connectCloud() {
     if(name==='direct') watchDirect();
     // 甲鱼：走同一中转拿云端数据（旧后端或不支持时自动回退为本地）
     relay({op:'read'}, true, 'dog').then(d => { if (route===name) { dog=agedDog(d); dogCloud=true; saveDog(); render(); } })
-      .catch(() => { dogCloud=false; });
+      .catch((e) => { dogCloud=false; if (e.message==='nopet') dogNopet=true; });
   } catch {
     if(run!==epoch) return;
     route='';
     cloud=false;
+    dogCloud=false;
     pet=readPet();
+    dog=readDog();
     status('仅本机 · 未同步');
     say('暂时连不上公共小窝。本机互动只保存在这台设备上。');
     const delay=[6000,15000,30000,60000][Math.min(failures++,3)];
@@ -877,6 +915,7 @@ async function connectCloud() {
       if(first) showApp();
       else { render();coopBanner(); if(cloud) say('连上公共小窝啦，喵～'); }
       if(route==='backup') scheduleCheck();
+      if(cloud) scheduleDogSync();
     }
   }
 }
@@ -903,12 +942,12 @@ setInterval(()=>{ if(started && !connecting) say(pick(LINES[moodOf()])); },45000
 setInterval(()=>{ if(started && !connecting) sayDog(pick(DOG_LINES[dogMoodOf()])); },47000);
 function resumeSync() {
   if(!started || busy || connecting || document.hidden) return;
-  if(route==='backup') { clearTimeout(checkTimer); checkBackup(); }
+  if(route==='backup') { clearTimeout(checkTimer); checkBackup(); if (cloud) syncDog(); }
   else connectCloud();
 }
 addEventListener('online',resumeSync);
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden) { clearTimeout(checkTimer); clearTimeout(watchTimer); }
+  if(document.hidden) { clearTimeout(checkTimer); clearTimeout(watchTimer); clearTimeout(dogTimer); }
   else resumeSync();
 });
 addEventListener('pageshow',event=>{ if(event.persisted) resumeSync(); });
