@@ -101,6 +101,15 @@ async function room(id,input,spec) {
   const headers={Authorization:'Bearer '+id,'Content-Type':'application/json'};
   for(let attempt=0;attempt<3;attempt++) {
     const read=await upstream(spec.doc,{method:'GET',headers});
+    if(!read.ok && read.status===404) {
+      // First visit to a pet's room: create it with a fresh pet, then continue.
+      const now=Date.now();
+      const fresh={born:now,seen:now,full:80,mood:80,energy:80,log:[]};
+      const created=await upstream(spec.doc,{method:'PATCH',headers,body:JSON.stringify(encode(fresh))});
+      if(!created.ok) throw bad(created.status===401?'session':'write',created.status===401?401:503);
+      if(input.op==='read') return fresh;
+      continue;
+    }
     if(!read.ok) throw bad(read.status===401?'session':'read',read.status===401?401:503);
     const pet=decode(read.body);
     if(input.op==='read') return pet;
