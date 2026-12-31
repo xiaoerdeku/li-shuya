@@ -20,10 +20,23 @@ const page=index.replace("referrerPolicy:'no-referrer'","referrerPolicy:'strict-
 if(!page.includes("const RELAY = '/v1/pet';") || !page.includes("const requested = 'backup';")) throw Error('Missing game route');
 const publicOrigin = process.env.RENDER_EXTERNAL_URL ? new URL(process.env.RENDER_EXTERNAL_URL).origin :
   'http://127.0.0.1:'+(process.env.PORT || 10000);
+// Only serve the same local art assets as GitHub Pages.
+const art = new Map(['shuya-clay', 'jiayu-clay', 'playroom', 'playroom-phone', 'toys'].map(name => {
+  const path = '/art/' + name + '.webp';
+  return [path, readFileSync(new URL('..' + path, import.meta.url))];
+}));
 const server=http.createServer(async(req,res)=>{
   const end=(status,message='')=>{ res.writeHead(status,{'Content-Type':'text/plain;charset=utf-8','Cache-Control':'no-store'});res.end(message); };
   try {
     if(req.url==='/healthz' && (req.method==='GET'||req.method==='HEAD')) return end(200,'ok');
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      const bytes = art.get(req.url.split('?')[0]);
+      if (bytes) {
+        res.writeHead(200, {'Content-Type':'image/webp','Content-Length':bytes.length,
+          'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});
+        return res.end(req.method==='GET' ? bytes : undefined);
+      }
+    }
     if((req.method==='GET'||req.method==='HEAD') && (req.url==='/'||req.url?.startsWith('/?'))) {
       res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache',
         'X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin',
