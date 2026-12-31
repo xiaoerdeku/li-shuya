@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>李淑雅 · 云养猫</title>
+<title>李淑雅 &amp; 甲鱼 · 云养宠物</title>
 <style>
 :root {
   --bg: #FDF3F7; --card: #fff; --ink: #4A3F55; --pink: #F58BB8; --pink-dark: #E06D9E;
@@ -95,69 +95,90 @@ button:disabled { opacity: .55; cursor: default; }
 .days-pill { background: var(--card); border-radius: 999px; padding: 8px 16px; font-size: 13px; }
 .sound-btn, .regen-btn { background: var(--card); border: none; border-radius: 999px; padding: 8px 16px; font-size: 13px; color: var(--pink-dark); font-family: inherit; cursor: pointer; }
 .sound-btn { font-size: 20px; padding: 4px 12px; }
+
+/* ---------- two pets ---------- */
+.pets-row { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+.pet-card { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.pet-card #cat, .pet-card #dog { width: 100%; max-width: 170px; }
+.pet-card #cat svg, .pet-card #dog svg { width: 100%; height: auto; display: block; }
+.pet-card .speech { font-size: 12px; line-height: 1.35; padding: 6px 8px; min-height: 3.2em; margin: 2px 0 0; width: 100%; }
+.pet-card .nameplate { font-size: 11px; margin-top: 4px; }
+.pet-card .nameplate b { font-size: 14px; margin-right: 2px; }
+.stats-two { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.pet-stats { display: grid; grid-template-columns: 1fr; gap: 4px; }
+.pet-stats-title, .pet-actions-title { font-size: 12px; color: var(--muted); font-weight: 600; text-align: center; }
+.pet-stats .stat { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 10px; }
+.pet-stats .stat .label { margin: 0; white-space: nowrap; font-size: 11px; }
+.pet-stats .bar { flex: 1; }
+.actions-two { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.pet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pet-actions .act { min-height: 54px; font-size: 12px; }
+.pet-actions .act .em { font-size: 20px; }
+.logs-two { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.logs-two .log { padding: 10px 10px; }
+.logs-two .log li { font-size: 12px; flex-direction: column; gap: 0; }
+.dog-bubble { display: none; }
 </style>
 </head>
 <body>
 <div id="login" style="position:fixed;inset:0;z-index:99;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;">
-  <div style="font-size:44px">🐱</div>
-  <div style="font-size:19px;font-weight:700;color:var(--ink)">李淑雅 · 一起养猫</div>
-  <div style="font-size:13px;color:var(--muted);margin-bottom:8px">输入昵称，进入淑雅的小窝</div>
+  <div style="font-size:44px">🐱🐶</div>
+  <div style="font-size:19px;font-weight:700;color:var(--ink)">李淑雅 &amp; 甲鱼 · 一起养宠物</div>
+  <div style="font-size:13px;color:var(--muted);margin-bottom:8px">输入昵称，进入淑雅和甲鱼的小窝</div>
   <input id="li-name" type="text" maxlength="20" autocomplete="nickname" aria-label="昵称" placeholder="你的昵称" style="width:min(320px,86%);padding:12px 14px;border-radius:12px;border:1.5px solid var(--soft);background:var(--card);color:var(--ink);font-size:16px;font-family:inherit;">
-  <button id="li-go" style="width:min(320px,86%);padding:13px;border:none;border-radius:12px;background:var(--pink);color:#fff;font-size:16px;font-weight:600;font-family:inherit;cursor:pointer;">进入淑雅的小窝</button>
-  <div id="li-err" style="font-size:13px;color:#E06D9E;min-height:1.2em;text-align:center"></div>
+  <button id="li-go" style="width:min(320px,86%);padding:13px;border:none;border-radius:12px;background:var(--pink);color:#fff;font-size:16px;font-weight:600;font-family:inherit;cursor:pointer;">进入小窝</button>
+  <div id="li-err" role="status" style="font-size:13px;color:#E06D9E;min-height:1.2em;text-align:center"></div>
+  <button class="regen-btn" id="local-start" hidden>先在本机玩</button>
   <div style="font-size:11px;color:var(--muted);margin-top:6px">无需账号或密码 · 公共共养时昵称及互动记录可见</div>
 </div>
 <div id="app">
-  <div class="stage">
-    <div id="cat" role="button" aria-label="摸摸李淑雅"><svg viewBox="0 0 200 200" width="280" height="280" aria-label="李淑雅">
-      <g class="idle-bob">
-        <path class="tail" d="M158 138 Q185 130 180 105 Q178 92 168 96" fill="none" stroke="#8D8299" stroke-width="11" stroke-linecap="round"/>
-        <path class="tail" d="M158 138 Q185 130 180 105 Q178 92 168 96" fill="none" stroke="#FDFBF7" stroke-width="8" stroke-linecap="round"/>
-        <path d="M176 100 Q174 93 168 96" fill="none" stroke="#B9AEC7" stroke-width="8" stroke-linecap="round"/>
-        <ellipse cx="100" cy="150" rx="46" ry="34" fill="#FDFBF7" stroke="#8D8299" stroke-width="3.5"/>
-        <ellipse cx="82" cy="178" rx="12" ry="8" fill="#FDFBF7" stroke="#8D8299" stroke-width="2.5"/>
-        <ellipse cx="118" cy="178" rx="12" ry="8" fill="#FDFBF7" stroke="#8D8299" stroke-width="2.5"/>
-        <g>
-          <path d="M52 55 L44 18 L78 36 Z" fill="#FDFBF7" stroke="#8D8299" stroke-width="3.5" stroke-linejoin="round"/>
-          <path d="M148 55 L156 18 L122 36 Z" fill="#FDFBF7" stroke="#8D8299" stroke-width="3.5" stroke-linejoin="round"/>
-          <path d="M55 48 L51 28 L70 38 Z" fill="#B9AEC7"/>
-          <path d="M145 48 L149 28 L130 38 Z" fill="#B9AEC7"/>
-          <ellipse cx="100" cy="66" rx="52" ry="46" fill="#FDFBF7" stroke="#8D8299" stroke-width="3.5"/>
-          <ellipse cx="76" cy="62" rx="9" ry="11" fill="#4A3F55"/>
-          <ellipse cx="124" cy="62" rx="9" ry="11" fill="#4A3F55"/>
-          <circle cx="79" cy="58" r="3.2" fill="#fff"/>
-          <circle cx="127" cy="58" r="3.2" fill="#fff"/>
-          <ellipse cx="60" cy="80" rx="8" ry="4.5" fill="#F8C9D8"/>
-          <ellipse cx="140" cy="80" rx="8" ry="4.5" fill="#F8C9D8"/>
-          <path d="M96 76 L104 76 L100 81 Z" fill="#E88BA8"/>
-          <path d="M92 87 Q96 91 100 87 Q104 91 108 87" fill="none" stroke="#4A3F55" stroke-width="2.5" stroke-linecap="round"/>
-          <path d="M52 70 L34 66 M52 78 L34 80 M148 70 L166 66 M148 78 L166 80" stroke="#8D8299" stroke-width="2" stroke-linecap="round"/>
-          <g transform="translate(146 30) rotate(12)">
-            <path d="M0 0 L-14 -8 L-14 8 Z" fill="#F58BB8" stroke="#E06D9E" stroke-width="2.5" stroke-linejoin="round"/>
-            <path d="M0 0 L14 -8 L14 8 Z" fill="#F58BB8" stroke="#E06D9E" stroke-width="2.5" stroke-linejoin="round"/>
-            <circle cx="0" cy="0" r="4.5" fill="#E06D9E"/>
-          </g>
-        </g>
-      </g>
-    </svg></div>
-    <div class="floor"></div>
-    <div class="coop-bar" id="coop-bar" style="display:none"><span role="status" id="sync-status"></span> <button type="button" id="sync-retry" hidden>重新连接</button></div>
-    <div class="nameplate"><b>李淑雅</b><span id="days">陪伴第 1 天</span></div>
-    <div class="speech" id="speech">你好呀，我是李淑雅～</div>
+  <div class="pets-row">
+    <div class="pet-card">
+      <div id="cat" role="button" aria-label="摸摸李淑雅"></div>
+      <div class="nameplate"><b>李淑雅</b><span id="days">陪伴第 1 天</span></div>
+      <div class="speech" id="speech">你好呀，我是李淑雅～</div>
+    </div>
+    <div class="pet-card">
+      <div id="dog" role="button" aria-label="摸摸甲鱼"></div>
+      <div class="nameplate"><b>甲鱼</b><span id="days-dog">陪伴第 1 天</span></div>
+      <div class="speech" id="speech-dog">汪！我是甲鱼～</div>
+    </div>
   </div>
-  <div class="stats">
-    <div class="stat"><div class="label">饱食度</div><div class="bar full" id="bar-full"><i style="width:80%"></i></div></div>
-    <div class="stat"><div class="label">心情</div><div class="bar" id="bar-mood"><i style="width:80%"></i></div></div>
-    <div class="stat"><div class="label">精力</div><div class="bar energy" id="bar-energy"><i style="width:80%"></i></div></div>
+  <div class="coop-bar" id="coop-bar" style="display:none"><span role="status" id="sync-status"></span> <button type="button" id="sync-retry" hidden>重新连接</button></div>
+  <div class="stats-two">
+    <div class="pet-stats">
+      <div class="pet-stats-title">🐱 淑雅</div>
+      <div class="stat"><div class="label">饱食度</div><div class="bar full" id="bar-full"><i style="width:80%"></i></div></div>
+      <div class="stat"><div class="label">心情</div><div class="bar" id="bar-mood"><i style="width:80%"></i></div></div>
+      <div class="stat"><div class="label">精力</div><div class="bar energy" id="bar-energy"><i style="width:80%"></i></div></div>
+    </div>
+    <div class="pet-stats">
+      <div class="pet-stats-title">🐶 甲鱼</div>
+      <div class="stat"><div class="label">饱食度</div><div class="bar full" id="bar-full-dog"><i style="width:80%"></i></div></div>
+      <div class="stat"><div class="label">心情</div><div class="bar" id="bar-mood-dog"><i style="width:80%"></i></div></div>
+      <div class="stat"><div class="label">精力</div><div class="bar energy" id="bar-energy-dog"><i style="width:80%"></i></div></div>
+    </div>
   </div>
-  <div class="actions">
-    <button class="act" id="btn-feed"><span class="em">🍚</span>喂饭</button>
-    <button class="act" id="btn-play"><span class="em">🎣</span>玩耍</button>
-    <button class="act" id="btn-pat"><span class="em">🤚</span>摸摸</button>
-    <button class="act" id="btn-sleep"><span class="em">🌙</span>哄睡</button>
+  <div class="actions-two">
+    <div class="pet-actions">
+      <div class="pet-actions-title">🐱 淑雅</div>
+      <button class="act" id="btn-feed"><span class="em">🍚</span>喂饭</button>
+      <button class="act" id="btn-play"><span class="em">🎣</span>玩耍</button>
+      <button class="act" id="btn-pat"><span class="em">🤚</span>摸摸</button>
+      <button class="act" id="btn-sleep"><span class="em">🌙</span>哄睡</button>
+    </div>
+    <div class="pet-actions">
+      <div class="pet-actions-title">🐶 甲鱼</div>
+      <button class="act" id="btn-feed-dog"><span class="em">🦴</span>喂饭</button>
+      <button class="act" id="btn-play-dog"><span class="em">⚽</span>玩耍</button>
+      <button class="act" id="btn-pat-dog"><span class="em">🤚</span>摸摸</button>
+      <button class="act" id="btn-sleep-dog"><span class="em">🌙</span>哄睡</button>
+    </div>
   </div>
-  <div class="log"><h3>淑雅日记</h3><ul id="log"></ul></div>
-</div>
+  <div class="logs-two">
+    <div class="log"><h3>淑雅日记</h3><ul id="log"></ul></div>
+    <div class="log"><h3>甲鱼日记</h3><ul id="log-dog"></ul></div>
+  </div>
 <div class="bottom"><div class="bottom-inner">
   <div class="days-pill" id="pill">🐱 0 条日记</div>
   <div style="display:flex;gap:8px">
@@ -182,16 +203,19 @@ const firebaseConfig = {
 
 /* Two transports, one Firestore document. Never upload a local pet. */
 const ROOM = 'SHUYA_PUBLIC';
-const RELAY = 'https://shuya-pet-sync.cosmicradish2048.chatgpt.site/v1/pet';
-const TICKET_KEY = 'shuya.public.guest.v1';
+const DOG_ROOM = 'SHUYA_DOG_PUBLIC';
+const RELAY = 'https://shuya-pet-sync.onrender.com/v1/pet';
+const TICKET_KEY = 'shuya.public.render.guest.v1';
+const DOG_TICKET_KEY = 'shuya.public.render.guest.dog.v1';
 const ROUTE_KEY = 'shuya.public.route.v1';
 const requested = new URLSearchParams(location.search).get('sync');
-let sdk, ref, initializing, ticket = '', preferred = 'direct';
+let sdk, ref, dogRef, initializing, ticket = '', dogTicket = '', preferred = 'backup';
 let route = '', epoch = 0, unsub, retryTimer, checkTimer, watchTimer;
 let failures = 0, revision = 0, polling = false, reconnectPending = false;
 try {
   ticket = localStorage.getItem(TICKET_KEY) || '';
-  if (localStorage.getItem(ROUTE_KEY) === 'backup') preferred = 'backup';
+  dogTicket = localStorage.getItem(DOG_TICKET_KEY) || '';
+  if (localStorage.getItem(ROUTE_KEY) === 'direct') preferred = 'direct';
 } catch {}
 function timed(promise, ms) {
   let timer;
@@ -216,6 +240,7 @@ async function direct() {
     await auth.authStateReady();
     if (!auth.currentUser?.isAnonymous) await sdk.signInAnonymously(auth);
     ref = sdk.doc(db, 'rooms', ROOM);
+    dogRef = sdk.doc(db, 'rooms', DOG_ROOM);
     return db;
   })().catch(e=>{ initializing=null; throw e; });
   const db = await initializing;
@@ -226,49 +251,90 @@ async function direct() {
   }, {maxAttempts:2});
   return data;
 }
-function storeTicket(value) {
+function storeTicket(value, which='cat') {
+  if (which === 'dog') {
+    dogTicket = value;
+    try {
+      if (value) localStorage.setItem(DOG_TICKET_KEY,value);
+      else localStorage.removeItem(DOG_TICKET_KEY);
+    } catch {}
+    return;
+  }
   ticket = value;
   try {
     if (value) localStorage.setItem(TICKET_KEY,value);
     else localStorage.removeItem(TICKET_KEY);
   } catch {}
 }
-async function relay(input, renew=true) {
+async function relay(input, renew=true, which='cat') {
   const controller = new AbortController();
   const timer = setTimeout(()=>controller.abort(),13000);
   try {
+    const body = which==='dog' ? {...input, pet:'dog', ticket:dogTicket} : {...input, ticket};
     const res = await fetch(RELAY, {
       method:'POST', mode:'cors', credentials:'omit', cache:'no-store', redirect:'error',
-      referrerPolicy:'no-referrer', headers:{'Content-Type':'text/plain;charset=UTF-8'},
-      body:JSON.stringify({...input,ticket}), signal:controller.signal
+      referrerPolicy:'strict-origin-when-cross-origin', headers:{'Content-Type':'text/plain;charset=UTF-8'},
+      body:JSON.stringify(body), signal:controller.signal
     });
     if (res.status===401 && renew) {
-      storeTicket('');
-      if (input.op==='read') return relay(input,false);
+      storeTicket('', which);
+      if (input.op==='read') return relay(input,false,which);
     }
-    if (!res.ok) throw new Error(res.status===409 ? 'changed' : 'sync');
+    if (!res.ok) {
+      // Old relay without pet support answers 400 to pet:'dog'. Fall back to local dog.
+      if (which==='dog' && res.status===400) throw new Error('nopet');
+      throw new Error(res.status===409 ? 'changed' : 'sync');
+    }
     const result=await res.json();
-    if (result.ticket) storeTicket(result.ticket);
+    if (result.ticket) storeTicket(result.ticket, which);
     return validRoom(result.pet);
   } finally { clearTimeout(timer); }
 }
+// A sleeping instance can take a minute to start. Only retry reads, never actions.
+let stopOpening;
 function chooseRoute(order, run) {
   // Launch the second read after a short head start, or immediately on failure.
   // A response from the losing route can never replace a newer write.
   return new Promise((resolve,reject)=>{
-    let finished=false, launched=0, failed=0, next;
+    let finished=false, launched=0, failed=0, next, hint, retry;
+    const deadline=Date.now()+65000;
+    function finish(data) {
+      if(finished) return;
+      finished=true;
+      clearTimeout(next); clearTimeout(hint); clearTimeout(retry);
+      stopOpening=null;
+      $('local-start').hidden=true;
+      if(data) resolve(data);
+      else reject(new Error('offline'));
+    }
+    if(!started) {
+      stopOpening=()=>finish();
+      hint=setTimeout(()=>{
+        $('li-err').textContent='小窝正在连接，休眠后首次打开可能需要约 1 分钟。';
+        $('local-start').hidden=false;
+      },4500);
+    }
+    function joinRelay() {
+      if(finished || run!==epoch) return;
+      relay({op:'read'}).then(data=>finish({name:'backup',data}),()=>{
+        if(finished) return;
+        if(!started && navigator.onLine!==false && Date.now()<deadline) {
+          // Try the direct route now if the instance was not ready.
+          launch();
+          retry=setTimeout(joinRelay,4000);
+        } else fail();
+      });
+    }
+    function fail() {
+      if(finished) return;
+      if(++failed===order.length) finish();
+      else launch();
+    }
     function launch() {
       if(finished || run!==epoch || launched>=order.length) return;
       const name=order[launched++];
-      timed(name==='backup'?relay({op:'read'}):direct(),15000)
-        .then(data=>{
-          if(finished) return;
-          finished=true; clearTimeout(next); resolve({name,data});
-        },()=>{
-          if(finished) return;
-          if(++failed===order.length) { finished=true; reject(new Error('offline')); }
-          else launch();
-        });
+      if(name==='backup') joinRelay();
+      else timed(direct(),15000).then(data=>finish({name,data}),fail);
     }
     next=setTimeout(launch,1800);
     launch();
@@ -301,7 +367,7 @@ function applyCare(current, delta, entry) {
   if (entry) next.log = [entry, ...next.log].slice(0, 50);
   return next;
 }
-let busy = false;
+let busy = false, dogBusy = false, dogCloud = false;
 async function care(action, delta, text) {
   if (busy || !myName || connecting) return;
   const name = myName, entry = { t: stamp(), text:name + ' ' + text };
@@ -342,6 +408,32 @@ async function care(action, delta, text) {
   }
 }
 
+async function careDog(action, delta, text) {
+  if (dogBusy || !myName || connecting) return;
+  const name = myName, entry = { t: stamp(), text:name + ' ' + text };
+  // dogCloud: only when the relay accepted pet:'dog' (deployed backend supports it)
+  if (!dogCloud) { dog = applyDogCare2(dog, delta, entry); saveDog(); render(); return; }
+  dogBusy = true;
+  try {
+    // 甲鱼始终走同步中转：它负责在首次访问时自动创建房间（cat 与 dog 各一间）
+    const saved = await relay({op:'care', action, name}, true, 'dog');
+    dog = agedDog(saved); saveDog(); render();
+  } catch (e) {
+    if (e.message === 'nopet') {
+      // Relay is still an older build: keep 甲鱼 purely local for now.
+      dogCloud = false;
+      dog = applyDogCare2(dog, delta, entry); saveDog(); render();
+      sayDog('甲鱼先记在本机啦（云端同步等下次更新）');
+      return;
+    }
+    if (e.message === 'changed') sayDog('甲鱼的状态变了，正在更新…');
+    else { sayDog('这次互动还没确认，正在重新连接。请稍后看日记。'); reconnectPending = true; }
+    if (e.message !== 'changed') preferred = route === 'direct' ? 'backup' : 'direct';
+  } finally {
+    dogBusy = false;
+    if (reconnectPending) { reconnectPending = false; connectCloud(); }
+  }
+}
 const HOUR = 3600 * 1000, KEY = 'shuya.public.local.pet.v1';
 const $ = (id) => document.getElementById(id);
 const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
@@ -442,6 +534,56 @@ function catSVG(mood, pat) {
   </svg>`;
 }
 
+
+// ---------- 甲鱼 the puppy (SVG) ----------
+const DOG_FUR='#FBF7F0', DOG_EDGE='#8A7F6E', DOG_EAR='#D9B38C', DOG_EY='#3E3A46', DOG_BAND='#7BC47F', DOG_BAND_D='#57A35C', DOG_BLUSH='#F6C6C6';
+let dogFace = 'idle', dogPatting = false;
+function dogSVG(mood, pat) {
+  const happy = mood==='happy', sad = mood==='sad', eating = mood==='eating', excited = mood==='excited';
+  const closed = happy || eating;
+  const eyes = closed
+    ? `<path d="${happy||excited?'M68 66 Q76 57 84 66':'M68 64 Q76 70 84 64'}" fill="none" stroke="${DOG_EY}" stroke-width="3.5" stroke-linecap="round"/>
+       <path d="${happy||excited?'M116 66 Q124 57 132 66':'M116 64 Q124 70 132 64'}" fill="none" stroke="${DOG_EY}" stroke-width="3.5" stroke-linecap="round"/>`
+    : `<ellipse cx="76" cy="66" rx="8.5" ry="${sad?7:10.5}" fill="${DOG_EY}"/>
+       <ellipse cx="124" cy="66" rx="8.5" ry="${sad?7:10.5}" fill="${DOG_EY}"/>
+       <circle cx="79" cy="62" r="3" fill="#fff"/><circle cx="127" cy="62" r="3" fill="#fff"/>
+       ${sad?'<circle cx="80" cy="74" r="2.8" fill="#9CD3F2" opacity=".9"/><circle cx="126" cy="74" r="2.5" fill="#9CD3F2" opacity=".9"/>':''}`;
+  const mouth = sad
+    ? `<path d="M90 94 Q100 88 110 94" fill="none" stroke="${DOG_EY}" stroke-width="2.5" stroke-linecap="round"/>`
+    : eating
+    ? `<ellipse cx="100" cy="93" rx="7" ry="5.5" fill="#E88BA8"/>`
+    : `<path d="M92 91 Q96 95 100 91 Q104 95 108 91" fill="none" stroke="${DOG_EY}" stroke-width="2.5" stroke-linecap="round"/>`;
+  return `<svg viewBox="0 0 200 200" width="280" height="280" aria-label="甲鱼">
+    <g class="idle-bob">
+      <path class="tail" d="M152 140 Q174 130 168 108" fill="none" stroke="${DOG_EDGE}" stroke-width="10" stroke-linecap="round"/>
+      <path class="tail" d="M152 140 Q174 130 168 108" fill="none" stroke="${DOG_FUR}" stroke-width="7" stroke-linecap="round"/>
+      <ellipse cx="100" cy="148" rx="44" ry="33" fill="${DOG_FUR}" stroke="${DOG_EDGE}" stroke-width="3.5"/>
+      <ellipse cx="82" cy="176" rx="12" ry="8" fill="${DOG_FUR}" stroke="${DOG_EDGE}" stroke-width="2.5"/>
+      <ellipse cx="118" cy="176" rx="12" ry="8" fill="${DOG_FUR}" stroke="${DOG_EDGE}" stroke-width="2.5"/>
+      <g class="${pat?'headpat':''}">
+        <ellipse cx="52" cy="74" rx="14" ry="30" fill="${DOG_EAR}" stroke="${DOG_EDGE}" stroke-width="3.5" transform="rotate(14 52 74)"/>
+        <ellipse cx="148" cy="74" rx="14" ry="30" fill="${DOG_EAR}" stroke="${DOG_EDGE}" stroke-width="3.5" transform="rotate(-14 148 74)"/>
+        <ellipse cx="100" cy="70" rx="50" ry="44" fill="${DOG_FUR}" stroke="${DOG_EDGE}" stroke-width="3.5"/>
+        <ellipse cx="100" cy="46" rx="16" ry="10" fill="${DOG_EAR}" opacity=".55"/>
+        ${eyes}
+        <ellipse cx="62" cy="85" rx="8" ry="4.5" fill="${DOG_BLUSH}"/>
+        <ellipse cx="138" cy="85" rx="8" ry="4.5" fill="${DOG_BLUSH}"/>
+        <ellipse cx="100" cy="79" rx="7" ry="5" fill="${DOG_EY}"/>
+        ${mouth}
+        <path d="M100 84 L100 90" stroke="${DOG_EY}" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M70 116 L100 128 L130 116 L100 104 Z" fill="${DOG_BAND}" stroke="${DOG_BAND_D}" stroke-width="3" stroke-linejoin="round"/>
+        <circle cx="100" cy="122" r="3.2" fill="#fff"/>
+        ${excited?`<g fill="#F58BB8">
+          <path class="heart h1" d="M32 44 c-3,-5 -10,-4 -10,2 c0,5 8,9 10,11 c2,-2 10,-6 10,-11 c0,-6 -7,-7 -10,-2 z"/>
+          <path class="heart h2" d="M168 60 c-3,-5 -10,-4 -10,2 c0,5 8,9 10,11 c2,-2 10,-6 10,-11 c0,-6 -7,-7 -10,-2 z"/>
+          <path class="heart h3" d="M158 22 c-2,-4 -8,-3 -8,2 c0,4 6,7 8,9 c2,-2 8,-5 8,-9 c0,-5 -6,-6 -8,-2 z"/>
+        </g>`:''}
+        ${mood==='sleep'?`<g fill="${DOG_EDGE}" class="zzz"><text x="150" y="34" font-size="16" font-weight="700">z</text><text x="162" y="22" font-size="12" font-weight="700">z</text></g>`:''}
+      </g>
+    </g>
+  </svg>`;
+}
+
 // ---------- coop ----------
 const NAME_KEY = 'shuya.public.nickname.v1';
 let myName = '';
@@ -457,34 +599,72 @@ function coopBanner() {
   $('btn-reset').disabled = cloud || connecting;
 }
 
+// ---------- dog (甲鱼) local pet ----------
+const DOGKEY = 'shuya.dog.local.pet.v1';
+function freshDog() { const now = Date.now(); return { born: now, seen: now, full: 80, mood: 80, energy: 80, log: [] }; }
+function agedDog(data) {
+  const p = normalizePet(data), now = Date.now();
+  const away = Math.max(0, (now - p.seen) / HOUR);
+  return { ...p, seen: now, full: clamp(p.full - away * 1.2), mood: clamp(p.mood - away * .8), energy: clamp(p.energy + away * 2) };
+}
+function readDog() { try { return agedDog(JSON.parse(localStorage.getItem(DOGKEY))); } catch { return freshDog(); } }
+let dog = readDog();
+function saveDog() { try { localStorage.setItem(DOGKEY, JSON.stringify(dog)); } catch {} }
+function applyDogCare2(current, delta, entry) {
+  const next = agedPet(current);
+  for (const key of ['full','mood','energy']) next[key] = clamp(next[key] + (delta[key] || 0));
+  if (entry) next.log = [entry, ...next.log].slice(0, 50);
+  return next;
+}
+function applyDogCare(delta, entry) {
+  dog = applyDogCare2(dog, delta, entry); saveDog();
+}
+
 // ---------- ui ----------
-function render() {
-  $('cat').innerHTML = catSVG(face, patting);  $('bar-full').firstElementChild.style.width = pet.full + '%';
-  $('bar-mood').firstElementChild.style.width = pet.mood + '%';
-  $('bar-energy').firstElementChild.style.width = pet.energy + '%';
-  for (const id of ['bar-full','bar-mood','bar-energy']) {
-    const v = parseInt($(id).firstElementChild.style.width);
-    $(id).classList.toggle('low', v < 25);
+function fillBars(prefix, p) {
+  for (const k of ['full','mood','energy']) {
+    const id = prefix ? 'bar-' + k + prefix : 'bar-' + k;
+    const el = $(id); if (!el) continue;
+    el.firstElementChild.style.width = p[k] + '%';
+    el.classList.toggle('low', p[k] < 25);
   }
-  const days = Math.max(1, Math.floor((Date.now() - pet.born) / (24*HOUR)) + 1);
-  $('days').textContent = `陪伴第 ${days} 天`;
-  $('pill').textContent = `🐱 ${pet.log.length} 条日记`;
-  const list = $('log');
-  list.replaceChildren();
-  for (const entry of pet.log.length ? pet.log : [{text:'还没有记录，去陪陪她吧。'}]) {
+}
+function fillLog(listEl, log, emptyText) {
+  listEl.replaceChildren();
+  for (const entry of log.length ? log : [{ text: emptyText }]) {
     const li = document.createElement('li');
     if (entry.t) { const time = document.createElement('time'); time.textContent = entry.t; li.append(time); }
     const span = document.createElement('span'); span.textContent = entry.text; li.append(span);
-    list.append(li);
+    listEl.append(li);
   }
+}
+function render() {
+  $('cat').innerHTML = catSVG(face, patting);
+  $('dog').innerHTML = dogSVG(dogFace, dogPatting);
+  fillBars('', pet);
+  fillBars('-dog', dog);
+  const days = Math.max(1, Math.floor((Date.now() - pet.born) / (24*HOUR)) + 1);
+  $('days').textContent = `陪伴第 ${days} 天`;
+  const daysD = Math.max(1, Math.floor((Date.now() - dog.born) / (24*HOUR)) + 1);
+  $('days-dog').textContent = `陪伴第 ${daysD} 天`;
+  $('pill').textContent = `🐱 ${pet.log.length} · 🐶 ${dog.log.length} 条日记`;
+  fillLog($('log'), pet.log, '还没有记录，去陪陪她吧。');
+  fillLog($('log-dog'), dog.log, '还没有记录，去陪陪它吧。');
   $('btn-sound').textContent = soundOn ? '🔊' : '🔇';
 }
 function say(text) { $('speech').textContent = text; }
+function sayDog(text) { $('speech-dog').textContent = text; }
 let faceTimer, patting = false;
 function flashFace(m, ms, line) {
   face = m; if (line) say(line); render();
   clearTimeout(faceTimer);
   faceTimer = setTimeout(() => { face = 'idle'; render(); }, ms);
+}
+let dogFaceTimer;
+function flashDogFace(m, ms, line) {
+  dogFace = m; if (line) sayDog(line); render();
+  clearTimeout(dogFaceTimer);
+  dogFaceTimer = setTimeout(() => { dogFace = 'idle'; render(); }, ms);
 }
 
 const LINES = {
@@ -493,9 +673,16 @@ const LINES = {
   lonely: ['淑雅蹭了蹭你的手指。','淑雅看起来有点无聊，想让你陪她玩。'],
   tired: ['淑雅打了个小小的哈欠。','淑雅的眼皮开始打架了……'],
 };
+const DOG_LINES = {
+  idle: ['甲鱼摇着尾巴，耳朵一抖一抖。','甲鱼歪着头看你，好像在等指令。','甲鱼叼着领巾，神气地坐着。'],
+  hungry: ['甲鱼的肚子咕咕叫了……','甲鱼眼巴巴地望着零食袋。'],
+  lonely: ['甲鱼用鼻子拱了拱你的手。','甲鱼叼来一个球，想让你扔。'],
+  tired: ['甲鱼趴下来，打了个大哈欠。','甲鱼的眼皮开始打架了……'],
+};
 const moodOf = () => pet.full < 25 ? 'hungry' : pet.mood < 25 ? 'lonely' : pet.energy < 25 ? 'tired' : 'idle';
+const dogMoodOf = () => dog.full < 25 ? 'hungry' : dog.mood < 25 ? 'lonely' : dog.energy < 25 ? 'tired' : 'idle';
 
-// actions
+// cat actions
 $('btn-feed').onclick = () => {
   if (busy || connecting) return;
   if (pet.full >= 98) { flashFace('sad', 1600, '淑雅吃饱啦，再吃要变成小圆球了。'); play('sad'); return; }
@@ -539,6 +726,40 @@ $('btn-sound').onclick = () => {
   say(soundOn ? '声音开啦，喵～' : '嘘……淑雅安静下来了。'); render();
 };
 
+// dog actions (甲鱼，本地)
+function dogEntry(text) { return { t: stamp(), text: (myName ? myName + ' ' : '') + text }; }
+$('btn-feed-dog').onclick = () => {
+  if (dogBusy || connecting) return;
+  if (dog.full >= 98) { flashDogFace('sad', 1600, '甲鱼吃饱啦，肚子圆滚滚的。'); play('sad'); return; }
+  careDog('feed', { full: 30, mood: 6 }, '喂了甲鱼一颗大骨头');
+  flashDogFace('eating', 2200, '咔嚓咔嚓～甲鱼啃得可香了。');
+  play('eat');
+};
+$('btn-play-dog').onclick = () => {
+  if (dogBusy || connecting) return;
+  if (dog.energy < 15) { flashDogFace('sad', 1600, '甲鱼跑不动了，让它歇一会儿吧……'); play('sad'); return; }
+  careDog('play', { mood: 25, energy: -12, full: -5 }, '陪甲鱼玩扔球游戏');
+  flashDogFace('excited', 2600, '汪！甲鱼追着球飞奔出去，尾巴摇成螺旋桨！');
+  play('meow');
+};
+function patDog() {
+  if (dogBusy || connecting) return;
+  dogPatting = true; render();
+  setTimeout(() => { dogPatting = false; render(); }, 650);
+  careDog('pat', { mood: 10 }, '摸了摸甲鱼');
+  flashDogFace('happy', 1800, pick(['汪汪～甲鱼开心地摇尾巴。','甲鱼把头往你手心里拱，耳朵都贴到后面了。']));
+  play('purr');
+}
+$('btn-pat-dog').onclick = patDog;
+$('dog').onclick = patDog;
+$('btn-sleep-dog').onclick = () => {
+  if (dogBusy || connecting) return;
+  if (dog.energy > 85) { flashDogFace('sad', 1600, '甲鱼现在精神着呢，还想再玩。'); play('sad'); return; }
+  careDog('sleep', { energy: 45, mood: 4 }, '哄甲鱼睡了一觉');
+  flashDogFace('sleep', 3000, '甲鱼盘成一团，呼呼地睡着了…… zzz');
+  play('sleep');
+};
+
 // ---------- 登录 / 昵称 ----------
 let started = false;
 let connecting = false;
@@ -576,6 +797,9 @@ async function checkBackup() {
     if(run===epoch && !busy && before===revision) {
       pet=agedPet(data); render();
     }
+    if (run===epoch && !dogBusy) {
+      relay({op:'read'}, true, 'dog').then(d => { if (run===epoch && !dogBusy) { dog=agedDog(d); dogCloud=true; render(); } }).catch(()=>{});
+    }
   } catch {
     if(run===epoch && before===revision && !busy) {
       preferred='direct';
@@ -604,6 +828,7 @@ function watchDirect() {
     if(!busy && !snap.metadata.hasPendingWrites) {
       pet=agedPet(snap.data());render();
     }
+    if(!dogBusy) relay({op:'read'}, true, 'dog').then(d => { if(run===epoch && !dogBusy) { dog=agedDog(d); dogCloud=true; render(); } }).catch(()=>{});
   },recover);
 }
 function setConnecting(value) {
@@ -611,8 +836,8 @@ function setConnecting(value) {
   $('li-go').disabled=value;
   $('li-name').disabled=value;
   $('li-err').textContent=value?'正在连接公共小窝…':'';
-  for(const id of ['btn-feed','btn-play','btn-sleep','btn-pat','btn-coop']) $(id).disabled=value;
-  $('cat').style.pointerEvents=value?'none':'';
+  for(const id of ['btn-feed','btn-play','btn-sleep','btn-pat','btn-coop','btn-feed-dog','btn-play-dog','btn-sleep-dog','btn-pat-dog']) $(id).disabled=value;
+  $('cat').style.pointerEvents=value?'none':''; $('dog').style.pointerEvents=value?'none':'';
 }
 async function connectCloud() {
   if(connecting || busy || !myName) return;
@@ -631,8 +856,11 @@ async function connectCloud() {
     preferred=name;
     try { localStorage.setItem(ROUTE_KEY,name); } catch {}
     pet=agedPet(data);
-    status(name==='backup'?'公共共养中 · 备用线路':'公共共养中');
+    status('公共共养中');
     if(name==='direct') watchDirect();
+    // 甲鱼：走同一中转拿云端数据（旧后端或不支持时自动回退为本地）
+    relay({op:'read'}, true, 'dog').then(d => { if (route===name) { dog=agedDog(d); dogCloud=true; saveDog(); render(); } })
+      .catch(() => { dogCloud=false; });
   } catch {
     if(run!==epoch) return;
     route='';
@@ -652,6 +880,7 @@ async function connectCloud() {
     }
   }
 }
+$('local-start').onclick=()=>stopOpening?.();
 $('sync-retry').onclick=()=>connectCloud();
 $('li-go').onclick=()=>{
   if(connecting) return;
@@ -667,9 +896,11 @@ $('li-name').addEventListener('keydown', ev => { if (ev.key==='Enter') $('li-go'
 setInterval(()=>{
   if(!started || busy || connecting) return;
   if(!cloud) { pet=agedPet(pet);save(); }
+  dog=agedDog(dog); saveDog();
   render();
 },30000);
 setInterval(()=>{ if(started && !connecting) say(pick(LINES[moodOf()])); },45000);
+setInterval(()=>{ if(started && !connecting) sayDog(pick(DOG_LINES[dogMoodOf()])); },47000);
 function resumeSync() {
   if(!started || busy || connecting || document.hidden) return;
   if(route==='backup') { clearTimeout(checkTimer); checkBackup(); }
