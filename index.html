@@ -104,7 +104,8 @@ button:disabled { opacity: .55; cursor: default; }
   <div style="font-size:13px;color:var(--muted);margin-bottom:8px">输入昵称，进入淑雅的小窝</div>
   <input id="li-name" type="text" maxlength="20" autocomplete="nickname" aria-label="昵称" placeholder="你的昵称" style="width:min(320px,86%);padding:12px 14px;border-radius:12px;border:1.5px solid var(--soft);background:var(--card);color:var(--ink);font-size:16px;font-family:inherit;">
   <button id="li-go" style="width:min(320px,86%);padding:13px;border:none;border-radius:12px;background:var(--pink);color:#fff;font-size:16px;font-weight:600;font-family:inherit;cursor:pointer;">进入淑雅的小窝</button>
-  <div id="li-err" style="font-size:13px;color:#E06D9E;min-height:1.2em;text-align:center"></div>
+  <div id="li-err" role="status" style="font-size:13px;color:#E06D9E;min-height:1.2em;text-align:center"></div>
+  <button class="regen-btn" id="local-start" hidden>先在本机玩</button>
   <div style="font-size:11px;color:var(--muted);margin-top:6px">无需账号或密码 · 公共共养时昵称及互动记录可见</div>
 </div>
 <div id="app">
@@ -182,16 +183,16 @@ const firebaseConfig = {
 
 /* Two transports, one Firestore document. Never upload a local pet. */
 const ROOM = 'SHUYA_PUBLIC';
-const RELAY = 'https://shuya-pet-sync.cosmicradish2048.chatgpt.site/v1/pet';
-const TICKET_KEY = 'shuya.public.guest.v1';
+const RELAY = 'https://shuya-pet-sync.onrender.com/v1/pet';
+const TICKET_KEY = 'shuya.public.render.guest.v1';
 const ROUTE_KEY = 'shuya.public.route.v1';
 const requested = new URLSearchParams(location.search).get('sync');
-let sdk, ref, initializing, ticket = '', preferred = 'direct';
+let sdk, ref, initializing, ticket = '', preferred = 'backup';
 let route = '', epoch = 0, unsub, retryTimer, checkTimer, watchTimer;
 let failures = 0, revision = 0, polling = false, reconnectPending = false;
 try {
   ticket = localStorage.getItem(TICKET_KEY) || '';
-  if (localStorage.getItem(ROUTE_KEY) === 'backup') preferred = 'backup';
+  if (localStorage.getItem(ROUTE_KEY) === 'direct') preferred = 'direct';
 } catch {}
 function timed(promise, ms) {
   let timer;
@@ -239,7 +240,7 @@ async function relay(input, renew=true) {
   try {
     const res = await fetch(RELAY, {
       method:'POST', mode:'cors', credentials:'omit', cache:'no-store', redirect:'error',
-      referrerPolicy:'no-referrer', headers:{'Content-Type':'text/plain;charset=UTF-8'},
+      referrerPolicy:'strict-origin-when-cross-origin', headers:{'Content-Type':'text/plain;charset=UTF-8'},
       body:JSON.stringify({...input,ticket}), signal:controller.signal
     });
     if (res.status===401 && renew) {
@@ -252,23 +253,51 @@ async function relay(input, renew=true) {
     return validRoom(result.pet);
   } finally { clearTimeout(timer); }
 }
+// A sleeping instance can take a minute to start. Only retry reads, never actions.
+let stopOpening;
 function chooseRoute(order, run) {
   // Launch the second read after a short head start, or immediately on failure.
   // A response from the losing route can never replace a newer write.
   return new Promise((resolve,reject)=>{
-    let finished=false, launched=0, failed=0, next;
+    let finished=false, launched=0, failed=0, next, hint, retry;
+    const deadline=Date.now()+65000;
+    function finish(data) {
+      if(finished) return;
+      finished=true;
+      clearTimeout(next); clearTimeout(hint); clearTimeout(retry);
+      stopOpening=null;
+      $('local-start').hidden=true;
+      if(data) resolve(data);
+      else reject(new Error('offline'));
+    }
+    if(!started) {
+      stopOpening=()=>finish();
+      hint=setTimeout(()=>{
+        $('li-err').textContent='小窝正在连接，休眠后首次打开可能需要约 1 分钟。';
+        $('local-start').hidden=false;
+      },4500);
+    }
+    function joinRelay() {
+      if(finished || run!==epoch) return;
+      relay({op:'read'}).then(data=>finish({name:'backup',data}),()=>{
+        if(finished) return;
+        if(!started && navigator.onLine!==false && Date.now()<deadline) {
+          // Try the direct route now if the instance was not ready.
+          launch();
+          retry=setTimeout(joinRelay,4000);
+        } else fail();
+      });
+    }
+    function fail() {
+      if(finished) return;
+      if(++failed===order.length) finish();
+      else launch();
+    }
     function launch() {
       if(finished || run!==epoch || launched>=order.length) return;
       const name=order[launched++];
-      timed(name==='backup'?relay({op:'read'}):direct(),15000)
-        .then(data=>{
-          if(finished) return;
-          finished=true; clearTimeout(next); resolve({name,data});
-        },()=>{
-          if(finished) return;
-          if(++failed===order.length) { finished=true; reject(new Error('offline')); }
-          else launch();
-        });
+      if(name==='backup') joinRelay();
+      else timed(direct(),15000).then(data=>finish({name,data}),fail);
     }
     next=setTimeout(launch,1800);
     launch();
@@ -631,7 +660,7 @@ async function connectCloud() {
     preferred=name;
     try { localStorage.setItem(ROUTE_KEY,name); } catch {}
     pet=agedPet(data);
-    status(name==='backup'?'公共共养中 · 备用线路':'公共共养中');
+    status('公共共养中');
     if(name==='direct') watchDirect();
   } catch {
     if(run!==epoch) return;
@@ -652,6 +681,7 @@ async function connectCloud() {
     }
   }
 }
+$('local-start').onclick=()=>stopOpening?.();
 $('sync-retry').onclick=()=>connectCloud();
 $('li-go').onclick=()=>{
   if(connecting) return;
