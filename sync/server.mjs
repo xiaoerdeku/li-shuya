@@ -21,7 +21,9 @@ if(!page.includes("const RELAY = '/v1/pet';") || !page.includes("const requested
 const publicOrigin = process.env.RENDER_EXTERNAL_URL ? new URL(process.env.RENDER_EXTERNAL_URL).origin :
   'http://127.0.0.1:'+(process.env.PORT || 10000);
 // Only serve the same local art assets as GitHub Pages.
-const art = new Map(['shuya-clay', 'jiayu-clay', 'playroom', 'playroom-phone', 'toys'].map(name => {
+const hugScript = readFileSync(new URL('../hug.js', import.meta.url));
+const art = new Map(['shuya-clay', 'jiayu-clay', 'playroom', 'playroom-phone', 'toys',
+  'hug', 'meet', 'wish-night'].map(name => {
   const path = '/art/' + name + '.webp';
   return [path, readFileSync(new URL('..' + path, import.meta.url))];
 }));
@@ -30,10 +32,13 @@ const server=http.createServer(async(req,res)=>{
   try {
     if(req.url==='/healthz' && (req.method==='GET'||req.method==='HEAD')) return end(200,'ok');
     if (req.method === 'GET' || req.method === 'HEAD') {
-      const bytes = art.get(req.url.split('?')[0]);
+      const path = req.url.split('?')[0];
+      const script = path === '/hug.js';
+      const bytes = script ? hugScript : art.get(path);
       if (bytes) {
-        res.writeHead(200, {'Content-Type':'image/webp','Content-Length':bytes.length,
-          'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});
+        res.writeHead(200, {'Content-Type':script ? 'text/javascript; charset=utf-8' : 'image/webp',
+          'Content-Length':bytes.length,'Cache-Control':script ? 'no-cache' : 'public, max-age=86400',
+          'X-Content-Type-Options':'nosniff'});
         return res.end(req.method==='GET' ? bytes : undefined);
       }
     }
