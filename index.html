@@ -387,6 +387,17 @@ h2 {letter-spacing:.015em; font-size:21px; font-weight:800}
   .effects :is(.snore,.spark,.affection)>* {opacity:1}
   button:not(:disabled):active, .act:not(:disabled):hover .toy {transform:none}
 }
+
+/* V1.1: local, cosmetic autonomous movement */
+.resident[data-auto="wander"] {animation:pet-wander 5s ease-in-out both}
+.resident[data-auto="greet"] {animation:pet-greet 5s ease-in-out both}
+.resident[data-auto="stretch"] .model {animation:pet-stretch 3s ease-in-out both}
+.resident.cat {--toward:18%; --away:-12%}
+.resident.dog {--toward:-18%; --away:12%}
+@keyframes pet-wander {0%,100%{transform:translateX(0)} 25%{transform:translateX(var(--away))} 65%{transform:translateX(var(--toward))}}
+@keyframes pet-greet {0%,100%{transform:translateX(0)} 35%,70%{transform:translateX(var(--toward))}}
+@keyframes pet-stretch {0%,100%{transform:scale(1)} 45%{transform:scale(1.06,.94)}}
+@media(prefers-reduced-motion:reduce){.resident[data-auto],.resident[data-auto] .model{animation:none!important}}
 </style>
 </head>
 <body class="welcome">
@@ -830,6 +841,7 @@ function play(name) {
 
 // The two 3 × 2 atlases use identical pose coordinates.
 let face = 'idle', dogFace = 'idle';
+const autoState = {cat:null,dog:null};
 function pose(id, mood) {
   const host = $(id).parentElement;
   if (host.dataset.pose !== mood) host.dataset.pose = mood;
@@ -898,8 +910,8 @@ function fillLog(listEl, log, emptyText) {
   }
 }
 function render() {
-  pose('cat', face);
-  pose('dog', dogFace);
+  pose('cat', face==='idle' && autoState.cat ? autoState.cat.expression : face);
+  pose('dog', dogFace==='idle' && autoState.dog ? autoState.dog.expression : dogFace);
   fillBars('', pet);
   fillBars('-dog', dog);
   const days = Math.max(1, Math.floor((Date.now() - pet.born) / (24*HOUR)) + 1);
@@ -918,12 +930,14 @@ function say(text) { $('speech').textContent = text; }
 function sayDog(text) { $('speech-dog').textContent = text; }
 let faceTimer;
 function flashFace(m, ms, line) {
+  stopAuto('cat');
   face = m; if (line) say(line); render();
   clearTimeout(faceTimer);
   faceTimer = setTimeout(() => { face = 'idle'; render(); }, ms);
 }
 let dogFaceTimer;
 function flashDogFace(m, ms, line) {
+  stopAuto('dog');
   dogFace = m; if (line) sayDog(line); render();
   clearTimeout(dogFaceTimer);
   dogFaceTimer = setTimeout(() => { dogFace = 'idle'; render(); }, ms);
@@ -1227,19 +1241,52 @@ setInterval(()=>{
   dog=agedDog(dog); saveDog();
   render();
 },30000);
-// A small idle gesture accompanies the pets' own chatter without adding a diary entry.
-function chat(id, lines, mood, speak) {
-  if (!started || connecting || document.hidden || document.body.classList.contains('welcome')) return;
-  const host = $(id).parentElement;
-  if (host.dataset.pose !== 'idle') return;
-  const line = pick(lines[mood]);
-  speak(line);
-  if (mood !== 'idle' || line === lines.idle[0] || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-  pose(id, 'happy');
-  setTimeout(() => pose(id, id === 'cat' ? face : dogFace), 1450);
+// V1.1: autonomous behavior is presentation only, never saved or synced.
+const hostOf = id => $(id).parentElement;
+function stopAuto(id) {
+  const a=autoState[id];
+  if(!a) return;
+  clearTimeout(a.timer);
+  autoState[id]=null;
+  delete hostOf(id).dataset.auto;
+  pose(id,id==='cat'?face:dogFace);
 }
-setInterval(()=>chat('cat', LINES, moodOf(), say),45000);
-setInterval(()=>chat('dog', DOG_LINES, dogMoodOf(), sayDog),47000);
+function canAuto(id) {
+  return started && myName && !connecting && !document.hidden &&
+    !document.body.classList.contains('welcome') &&
+    !(id==='cat'?busy:dogBusy||dogLoading) &&
+    (id==='cat'?face:dogFace)==='idle' && !autoState[id];
+}
+function autoAct(id,kind,expression,line,ms) {
+  if(!canAuto(id)) return;
+  const a={expression,timer:null};
+  autoState[id]=a;
+  hostOf(id).dataset.auto=kind;
+  pose(id,expression);
+  (id==='cat'?say:sayDog)(line);
+  a.timer=setTimeout(()=>stopAuto(id),ms);
+}
+function soloAuto(id) {
+  if(!canAuto(id)) return;
+  const p=id==='cat'?pet:dog, n=id==='cat'?'淑雅':'甲鱼';
+  if(p.full<25) return autoAct(id,'stretch','sad',n+'闻了闻饭碗，好像饿了。',3000);
+  if(p.energy<30 || Math.random()<.18) return autoAct(id,'rest','sleep',n+'找了个舒服的位置打盹。',12000);
+  if(p.mood<25) return autoAct(id,'rest','sad',n+'静静地等你来陪伴。',4000);
+  const choices=[['wander','idle',n+'在小窝里散步。',5000],['stretch','happy',n+'伸了个懒腰。',3000],['rest','idle',n+'歪着头发呆。',4000]];
+  autoAct(id,...choices[Math.floor(Math.random()*choices.length)]);
+}
+function autoTick() {
+  if(canAuto('cat')&&canAuto('dog')&&[pet,dog].every(p=>p.full>=25&&p.energy>=35&&p.mood>=30)&&Math.random()<.35){
+    const playTogether=Math.random()<.5;
+    autoAct('cat','greet',playTogether?'excited':'happy',playTogether?'淑雅邀请甲鱼一起玩！':'淑雅凑过去和甲鱼打招呼。',5000);
+    autoAct('dog','greet',playTogether?'excited':'happy',playTogether?'甲鱼开心地回应淑雅！':'甲鱼摇摇尾巴回应淑雅。',5000);
+  } else soloAuto(Math.random()<.5?'cat':'dog');
+}
+setInterval(autoTick,9000);
+document.addEventListener('pointerdown',e=>{
+  if(e.target.closest('button')) {stopAuto('cat');stopAuto('dog');}
+},true);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopAuto('cat');stopAuto('dog');}});
 function resumeSync() {
   if(!started || busy || connecting || document.hidden) return;
   if(route==='backup') { clearTimeout(checkTimer); checkBackup(); if (cloud) syncDog(); }
