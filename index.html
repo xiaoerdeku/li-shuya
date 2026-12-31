@@ -173,6 +173,7 @@ button:disabled { opacity: .55; cursor: default; }
       <button class="act" id="btn-play-dog"><span class="em">⚽</span>玩耍</button>
       <button class="act" id="btn-pat-dog"><span class="em">🤚</span>摸摸</button>
       <button class="act" id="btn-sleep-dog"><span class="em">🌙</span>哄睡</button>
+      <button class="act" id="btn-punish-dog"><span class="em">📏</span>惩罚</button>
     </div>
   </div>
   <div class="logs-two">
@@ -422,6 +423,10 @@ async function careDog(action, delta, text) {
     dog = agedDog(saved); saveDog(); render();
   } catch (e) {
     if (e.message === 'nopet') {
+      // A 400 on a dog care can mean an old relay without pet:'dog', or one that does not know this action yet.
+      let dogReadOk = false;
+      try { dog = agedDog(await relay({op:'read'}, true, 'dog')); dogReadOk = true; saveDog(); render(); } catch {}
+      if (dogReadOk) { sayDog('云端还没更新到这个动作，稍后再试一次吧。'); return; }
       // Relay is still an older build: keep 甲鱼 purely local for now.
       dogCloud = false; dogNopet = true;
       dog = applyDogCare2(dog, delta, entry); saveDog(); render();
@@ -769,6 +774,13 @@ $('btn-sleep-dog').onclick = () => {
   flashDogFace('sleep', 3000, '甲鱼盘成一团，呼呼地睡着了…… zzz');
   play('sleep');
 };
+$('btn-punish-dog').onclick = () => {
+  if (dogBusy || connecting) return;
+  if (dog.mood <= 5) { flashDogFace('sad', 1600, '甲鱼已经蔫蔫的了，就别再罚它啦。'); play('sad'); return; }
+  careDog('punish', { mood: -25 }, '罚甲鱼面壁思过');
+  flashDogFace('sad', 2400, pick(['呜……甲鱼耷拉着耳朵，乖乖面壁思过。', '甲鱼委屈巴巴地坐好，尾巴都垂下来了。']));
+  play('whine');
+};
 
 // ---------- 登录 / 昵称 ----------
 let started = false;
@@ -860,7 +872,7 @@ function setConnecting(value) {
   $('li-go').disabled=value;
   $('li-name').disabled=value;
   $('li-err').textContent=value?'正在连接公共小窝…':'';
-  for(const id of ['btn-feed','btn-play','btn-sleep','btn-pat','btn-coop','btn-feed-dog','btn-play-dog','btn-sleep-dog','btn-pat-dog']) $(id).disabled=value;
+  for(const id of ['btn-feed','btn-play','btn-sleep','btn-pat','btn-coop','btn-feed-dog','btn-play-dog','btn-sleep-dog','btn-pat-dog','btn-punish-dog']) $(id).disabled=value;
   $('cat').style.pointerEvents=value?'none':''; $('dog').style.pointerEvents=value?'none':'';
 }
 async function connectCloud() {
