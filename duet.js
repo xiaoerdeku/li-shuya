@@ -79,7 +79,7 @@ export async function prepare() {
     cuddle:[hug,0,0,hug.width,hug.height],
     yarn:[props,150,3,149,145],bone:[props,151,151,148,147]
   };
-  return {descriptions,choose,play:(key,canvas,signal)=>animate(key,canvas,signal,sprites)};
+  return {sprites,descriptions,choose,play:(key,canvas,signal)=>animate(key,canvas,signal,sprites)};
 }
 
 function sprite(c,[img,sx,sy,sw,sh],x,y,w,angle=0,flip=false) {
@@ -155,14 +155,14 @@ function closeScene(ctx,key,t,duration) {
       else if(watch && f>.16)frame=f<.72?'fly':'sit';
       else if(key==='cuddle' && z>.76)frame='reach';
       else if(!nap && f>.15 && f<.81 && t<duration/2)frame='fly';
-      actor(ctx,i,frame,x,watch?-.075*H*z:0,jump,-side*.048*arc(f),
+      actor(ctx,i,frame,x,watch?-.135*H*z:0,jump,-side*.048*arc(f),
         watch?1-.23*z:nap?1-.13*z:1);
     }
     return;
   }
   const f=ease(1.12,1.54,age);
   const width=({nose:1.375,cuddle:1.46,kiss:1.36,nap:1.62,window:Math.min(1.025,H*.62)})[key];
-  const y=watch?-.073*H:.012;
+  const y=watch?-.135*H:.012;
   const phase=t-1.12;
   const lean=(watch ? .012:nap ? .006:.032)*Math.sin(phase*(nap?2.35:3.8))*f;
   shadow(c,0,y,width*.93);

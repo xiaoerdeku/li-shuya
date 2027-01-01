@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>李淑雅 &amp; 甲鱼 · 云养宠物</title>
+<title>我们的家 · 李淑雅和甲鱼</title>
 <meta name="theme-color" content="#fff8ee">
 <link rel="preload" as="image" href="art/shuya-clay.webp">
 <link rel="preload" as="image" href="art/jiayu-clay.webp">
 <link rel="preload" as="image" href="art/playroom.webp" media="(min-width:621px)">
 <link rel="preload" as="image" href="art/playroom-phone.webp" media="(max-width:620px)">
+<link rel="modulepreload" href="./home.js?v=2.0.0">
 <style>
 :root {
   color-scheme: light;
@@ -388,17 +389,6 @@ h2 {letter-spacing:.015em; font-size:21px; font-weight:800}
   button:not(:disabled):active, .act:not(:disabled):hover .toy {transform:none}
 }
 
-/* V1.1: local, cosmetic autonomous movement */
-.resident[data-auto="wander"] {animation:pet-wander 5s ease-in-out both}
-.resident[data-auto="greet"] {animation:pet-greet 5s ease-in-out both}
-.resident[data-auto="stretch"] .model {animation:pet-stretch 3s ease-in-out both}
-.resident.cat {--toward:18%; --away:-12%}
-.resident.dog {--toward:-18%; --away:12%}
-@keyframes pet-wander {0%,100%{transform:translateX(0)} 25%{transform:translateX(var(--away))} 65%{transform:translateX(var(--toward))}}
-@keyframes pet-greet {0%,100%{transform:translateX(0)} 35%,70%{transform:translateX(var(--toward))}}
-@keyframes pet-stretch {0%,100%{transform:scale(1)} 45%{transform:scale(1.06,.94)}}
-@media(prefers-reduced-motion:reduce){.resident[data-auto],.resident[data-auto] .model{animation:none!important}}
-
 /* Shared scene control stays between the two pets, separate from care actions. */
 #btn-hug {
   position:absolute; z-index:2; left:50%; bottom:6.8%; translate:-50% 0;
@@ -464,6 +454,217 @@ body:not(.welcome) .room .speech.quiet {opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce) {.room[data-duet="window"] .landscape {transform:none}}
 .room[data-period="3"] .ground,.room[data-period="4"] .ground {filter:brightness(.32) blur(3px)}
 
+/* V2.0 · 我们的家 */
+body:not(.welcome) {
+  --head:76px; --foot:92px; --safe:calc(env(safe-area-inset-top) + env(safe-area-inset-bottom));
+  --stage:calc(100svh - var(--head) - var(--foot) - var(--safe));
+  padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(16px,env(safe-area-inset-left));
+  align-items:center; overscroll-behavior:none;
+}
+@supports (height:100dvh) {
+  body:not(.welcome){--stage:calc(100dvh - var(--head) - var(--foot) - var(--safe)); min-height:100dvh}
+}
+body:not(.welcome) #app {position:relative; width:min(100%,1320px,max(580px,calc(var(--stage) * 1.8)))}
+body:not(.welcome) header {height:var(--head); min-height:0; padding:4px 6px 6px}
+.brand {gap:9px; font-size:23px; letter-spacing:.055em}
+.brand .toy {width:38px}
+.tools {gap:8px}
+body:not(.welcome) .room {
+  height:min(173vw,var(--stage)); min-height:238px; aspect-ratio:auto; container-type:size;
+  background:#f5d5b1; touch-action:none; border-radius:30px;
+  box-shadow:0 0 0 4px var(--paper),0 6px 0 3px #a6755124,0 16px 32px #8d583018;
+}
+body:not(.welcome) .landscape {background:#ffdfbc url(art/home.webp) center/100% 100% no-repeat}
+body:not(.welcome) .resident {
+  --diameter:min(40cqw,39cqh); top:calc(73% - .924 * var(--diameter));
+  width:var(--diameter); bottom:auto; transform-origin:50% 92.4%; pointer-events:none;
+}
+body:not(.welcome) .resident.cat {left:calc(29% - var(--diameter) * .5)}
+body:not(.welcome) .resident.dog {left:calc(71% - var(--diameter) * .5);right:auto}
+body:not(.welcome) .pet {pointer-events:auto; touch-action:none;transition:none; -webkit-touch-callout:none}
+body:not(.welcome) .room .pet:active {transform:none}
+body:not(.welcome) .pet .model {transform-origin:50% 91%}
+body:not(.welcome) .pet:hover .model {filter:brightness(var(--pet-light,1)) drop-shadow(0 3px 3px #9f522430)}
+.room .resident .motion {position:absolute; inset:0; width:100%; height:100%; pointer-events:none;transform-origin:50% 92.4%;filter:brightness(var(--pet-light,1))}
+.room .resident.moving .pet :is(.model,.effects) {visibility:hidden}
+.room:not(.hugging):not([data-duet]) .resident.moving .motion {visibility:visible}
+.motion {visibility:hidden}
+.welcome .motion,.welcome .hotspot,.welcome #wool,.welcome .dock,.welcome #hint,.welcome #ripple {display:none}
+.welcome .resident {transform:none!important;z-index:auto!important}
+.welcome .resident.moving .pet .model {visibility:visible!important}
+body:not(.welcome) .room .speech {
+  pointer-events:none; max-width:min(220px,51cqw); padding:8px 13px; font-size:clamp(13px,1.65cqw,16px);
+  bottom:99%; border-radius:17px; z-index:3; transform:translateX(calc(-50% + var(--shift-x,0px)));
+  overflow-wrap:anywhere;
+}
+body:not(.welcome) .room .speech::after {left:calc(50% - 6px - var(--shift-x,0px))}
+#duet,#hug-scene {z-index:60}
+#hug-message.notice {z-index:65}
+.room .hotspot {position:absolute; border-radius:40%; touch-action:none; transition:none}
+.room .hotspot:focus-visible {outline:3px dashed #fff6c9;outline-offset:2px}
+#view-outside {left:40%; top:9%; width:20%; height:26%}
+#perch {left:17%; top:15%; width:16%; height:22%}
+#bed {left:11%; top:37%; width:13%; height:12%}
+#sofa {left:66%; top:26%; width:19%; height:19%}
+#basket {left:86%; top:34%; width:13%; height:15%}
+.hotspot::after {
+  content:''; position:absolute; top:10%; left:76%; width:clamp(11px,2.7cqw,18px);aspect-ratio:1;
+  background:#fffbd7;clip-path:polygon(50% 0,64% 35%,100% 50%,64% 65%,50% 100%,36% 65%,0 50%,36% 35%);
+  opacity:0;animation:glimmer 14s infinite;
+}
+#basket::after {animation-delay:-2s}
+#perch::after {animation-delay:-5s}
+#view-outside::after {animation-delay:-8s}
+#bed::after {animation-delay:-11s}
+.room.toy-lost #sofa::after {top:79%; left:47%; animation:lost 1.25s ease-in-out infinite; opacity:1}
+@keyframes glimmer {0%,22%,100% {opacity:0; transform:scale(.3)} 10% {opacity:1;transform:scale(1.2) rotate(90deg)}}
+@keyframes lost {50% {transform:scale(1.5) rotate(90deg);opacity:.65}}
+@media(hover:hover) {.hotspot:hover {background:#fff8ce14;box-shadow:0 0 18px #ffefb242}.hotspot:hover::after{animation:none;opacity:1}}
+@container (aspect-ratio < 1) {
+  body:not(.welcome) .landscape {background-image:url(art/home-phone.webp)}
+  #view-outside {left:37%; top:9%; width:26%; height:20%}
+  #perch {left:11%; top:16%; width:17%; height:14%}
+  #bed {left:14%; top:30%; width:18%; height:9%}
+  #sofa {left:65%; top:21%; width:23%; height:16%}
+  #basket {left:87%; top:30%; width:13%; height:10%}
+  body:not(.welcome) .resident {--diameter:min(41cqw,33cqh)}
+}
+#wool {
+  --diameter:clamp(44px,min(14cqw,12cqh),92px);
+  position:absolute;left:0;top:0;z-index:48;width:var(--diameter);height:var(--diameter);
+  translate:-50% -50%;touch-action:none;cursor:grab;transition:none;border-radius:50%;-webkit-touch-callout:none;
+}
+#wool:active {cursor:grabbing}
+#wool .toy {width:96%; pointer-events:none; filter:brightness(var(--pet-light,1)) drop-shadow(0 1px 1px #77412022)}
+#wool::before {
+  content:''; pointer-events:none;position:absolute; bottom:0; width:100%;height:29%;
+  background:radial-gradient(ellipse,#6237215e,#82493522 48%,transparent 71%);
+}
+#wool.caught::before,.room.toy-lost #wool::before {opacity:0}
+.room.toy-lost #wool .toy {clip-path:inset(43% 0 0); filter:brightness(.76)}
+#wool.pop::after {
+  content:'';position:absolute;inset:0;border:3px dashed #fff8c2;border-radius:50%;
+  pointer-events:none;animation:blip .43s ease-out both;
+}
+#ripple {position:absolute; border-radius:100%; border:3px solid #fffaf1; width:58px; height:31px; pointer-events:none; translate:-50% -50%; opacity:0}
+#ripple.go {animation:blip .6s ease-out}
+@keyframes blip {0% {opacity:1;transform:scale(.5)} 100% {opacity:0;transform:scale(1.65)}}
+#hint {
+  position:absolute; z-index:54; left:50%; translate:-50% 0; bottom:3.2%; pointer-events:none;
+  width:max-content; max-width:94%; color:#744530; font-weight:580; text-align:center;
+  background:#fffaf0ed; box-shadow:0 3px 10px #84482e25; border:1px solid #ffffffe6;
+  padding:7px 16px; border-radius:25px; font-size:clamp(12px,1.6cqw,15px);
+  transition:opacity .25s;opacity:0;overflow-wrap:anywhere;
+}
+#hint.visible {opacity:1}
+.room:is(.hugging,[data-duet]) :is(.hotspot,#wool,#ripple,#hint,.motion,.pet) {visibility:hidden!important;pointer-events:none!important}
+.room:is(.hugging,[data-duet]) .speech {opacity:0}
+.room.forming #wool {opacity:0;pointer-events:none;transition:opacity .25s}
+.room .resident[data-rest] .model {animation:breathe 3.8s ease-in-out infinite}
+@keyframes breathe {50% {transform:scale(1.006,.977)}}
+.dock {
+  display:flex; align-items:center; justify-content:center; gap:clamp(8px,3vw,36px); height:var(--foot);
+  position:relative; margin:auto; width:min(100%,550px);
+}
+.dock .profile {
+  display:flex; gap:10px; min-width:0; flex:1; max-width:155px; padding:6px 12px 6px 7px;
+  background:var(--button); border:1px solid var(--edge); border-radius:36px; box-shadow:0 3px 0 #81523124;
+  color:var(--ink); font-size:16px; text-align:left; justify-content:flex-start;
+}
+.dock .portrait {flex:none; width:45px; height:45px}
+.profile b,.profile small {display:block; line-height:1.43;white-space:nowrap}
+.profile small {color:var(--muted); font-size:12px; font-weight:500}
+.profile[aria-expanded=true] {border-color:var(--tone);box-shadow:0 2px 0 var(--tone)}
+.dock #btn-hug {position:relative; inset:auto;translate:none; min-height:52px;min-width:102px;padding:0 16px}
+.dock #btn-hug:disabled {opacity:.75}
+body:not(.welcome) .cards {
+  position:absolute; bottom:var(--foot); left:50%; width:min(96%,460px); translate:-50% -10px;
+  z-index:90; display:block; margin:0; pointer-events:none;
+}
+body:not(.welcome) .pet-card {
+  display:none; box-shadow:0 8px 32px #6a382c3d,0 2px 0 #6944242b; border:3px solid var(--paper);
+  pointer-events:auto; overflow:auto; overscroll-behavior:contain; max-height:min(73svh,calc(var(--stage) - 18px));
+  padding:16px 18px 8px; border-radius:26px;
+}
+.cards[data-open="cat"] .cat,.cards[data-open="dog"] .dog {display:block!important; animation:slide-in .21s ease-out both}
+@keyframes slide-in {from {opacity:0;transform:translateY(9px)} to {opacity:1;transform:none}}
+.cards .actions {grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.cards .identity {position:relative; padding-right:40px}
+.dismiss {position:absolute;right:0;top:50%;translate:0 -50%;width:34px;height:34px;background:var(--bg);color:var(--muted);border-radius:50%;font-size:21px}
+.cards .act {min-height:68px}
+.cards .log {max-height:140px}
+@media (max-width:720px) {
+  body:not(.welcome) {--head:67px;--foot:81px; padding-inline:max(9px,env(safe-area-inset-left)) max(9px,env(safe-area-inset-right))}
+  body:not(.welcome) .room {border-radius:23px}
+  body:not(.welcome) header {padding:4px 3px; gap:1px 6px}
+  .brand {font-size:18px}
+  .profile small {font-size:11px}
+  .dock {gap:9px}
+  .dock .profile {font-size:14px;gap:6px; padding:5px 7px 5px 5px}
+  .dock #btn-hug {min-width:83px; min-height:46px; padding:0 13px}
+  .dock .portrait {width:39px;height:39px}
+}
+@media (max-width:620px) {
+  .coop-bar:not(.online) {padding-left:45px; font-size:11px}
+  .coop-bar:not(.online) ~ .tools {grid-row:1 / 3}
+  #sync-retry {padding:0 0 0 2px;margin:0}
+  body:not(.welcome) header:has(.coop-bar:not(.online)) .tools {grid-row:1/3}
+  #nickname {max-width:5em}
+  header:has(.coop-bar:not(.online)) #nickname {max-width:3em}
+  header:has(.coop-bar:not(.online)) .brand,header .coop-bar:not(.online) {padding-left:3px}
+  header:has(.coop-bar:not(.online)) .brand .house {display:none}
+  .tools {gap:5px}
+  .tools button {height:37px; padding:0 10px}
+  .tools .round {width:37px}
+  .cards .days {margin:1px 0 0}
+  .cards .identity {padding-right:38px}
+  .cards .profile {font-size:13px}
+  .cards .act .toy {width:35px}
+  .cards .act {font-size:13px}
+}
+@media (max-width:375px) {
+  .brand {font-size:16px}
+  .tools button {padding:0 6px;font-size:12px}
+  .tools .round {width:32px;height:32px}
+  .tools .round .icon {width:17px}
+  #nickname {max-width:4em}
+  header:has(.coop-bar:not(.online)) #btn-coop .icon:last-child {display:none}
+  .dock {gap:5px}
+  .dock .profile {font-size:13px;gap:4px;padding:4px}
+  .dock .portrait {height:33px; width:33px}
+  .dock #btn-hug {min-width:70px; min-height:41px; padding-inline:9px}
+  .profile small {font-size:10px}
+  #hint {padding:6px 9px; font-size:11px}
+}
+@media (max-height:535px) and (orientation:landscape) {
+  body:not(.welcome) {--head:45px; --foot:53px}
+  body:not(.welcome) header {display:flex; gap:10px; padding:2px 6px}
+  .tools {margin-left:auto}
+  .brand,.coop-bar {padding:0!important}
+  .brand .toy {display:none}
+  .brand {font-size:17px}
+  .coop-bar {font-size:11px}
+  .tools button,.tools .round {height:34px}
+  .dock .portrait {width:32px;height:32px}
+  .dock .profile {padding:3px 6px;font-size:13px}
+  .profile small {font-size:10px}
+  .dock #btn-hug {min-height:36px}
+  body:not(.welcome) .room {border-radius:16px}
+  .cards .stats {margin-block:8px}
+}
+#wool::before {transform:translateY(var(--lift,0px))}
+@media (max-width:620px) {
+  header .coop-bar:not(.online) {grid-column:1;grid-row:2;white-space:nowrap}
+  header:has(.coop-bar:not(.online)) .tools #btn-coop {min-width:32px}
+}
+@media (max-width:360px) {
+  header .coop-bar:not(.online) {font-size:10px}
+  header:has(.coop-bar:not(.online)) #nickname {max-width:2.4em}
+}
+@media (prefers-reduced-motion:reduce) {
+  .room.toy-lost #sofa::after {opacity:1}
+}
+
 </style>
 </head>
 <body class="welcome">
@@ -480,7 +681,7 @@ body:not(.welcome) .room .speech.quiet {opacity:0;pointer-events:none}
 <symbol id="i-bolt" viewBox="0 0 24 24"><path fill="currentColor" d="M14 2 4 13h7l-1 9 10-12h-7z"/></symbol></svg>
 <main id="app">
   <header>
-    <div class="brand"><span class="toy house" aria-hidden="true"></span>我们的小窝</div>
+    <div class="brand"><span class="toy house" aria-hidden="true"></span>我们的家</div>
     <div class="coop-bar" id="coop-bar" style="display:none">
       <span role="status" id="sync-status"></span>
       <button id="sync-retry" hidden>重新连接</button>
@@ -497,10 +698,16 @@ body:not(.welcome) .room .speech.quiet {opacity:0;pointer-events:none}
       <canvas class="lamps"></canvas><canvas class="glass"></canvas>
     </div>
     <div class="light" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <button type="button" id="view-outside" class="hotspot" aria-label="一起看窗外" title="一起看窗外"></button>
+    <button type="button" id="perch" class="hotspot" aria-label="让淑雅爬上猫爬架" title="猫爬架"></button>
+    <button type="button" id="bed" class="hotspot" aria-label="让淑雅在小床上打盹" title="小床"></button>
+    <button type="button" id="sofa" class="hotspot" aria-label="让甲鱼去沙发或找回玩具" title="沙发"></button>
+    <button type="button" id="basket" class="hotspot" aria-label="换一个玩具" title="换一个玩具"></button>
+    <span id="ripple" aria-hidden="true"></span>
     <div class="resident cat" data-pose="idle">
       <div class="speech" id="speech" role="status">你好呀，我是李淑雅～</div>
       <div class="ground"></div>
-      <button class="pet" id="cat" aria-label="摸摸李淑雅" disabled>
+      <button class="pet" id="cat" aria-label="查看李淑雅，滑动摸摸" aria-controls="panel-cat" disabled>
         <span class="model" aria-hidden="true"></span>
         <span class="effects" aria-hidden="true">
           <span class="affection"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-heart"/></svg><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-heart"/></svg><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-heart"/></svg></span>
@@ -513,7 +720,7 @@ body:not(.welcome) .room .speech.quiet {opacity:0;pointer-events:none}
     <div class="resident dog" data-pose="idle">
       <div class="speech" id="speech-dog" role="status">汪！我是甲鱼～</div>
       <div class="ground"></div>
-      <button class="pet" id="dog" aria-label="摸摸甲鱼" disabled>
+      <button class="pet" id="dog" aria-label="查看甲鱼，滑动摸摸" aria-controls="panel-dog" disabled>
         <span class="model" aria-hidden="true"></span>
         <span class="effects" aria-hidden="true">
           <span class="affection"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-heart"/></svg><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-heart"/></svg><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-heart"/></svg></span>
@@ -525,25 +732,38 @@ body:not(.welcome) .room .speech.quiet {opacity:0;pointer-events:none}
     </div>
     <canvas id="duet" aria-hidden="true" hidden></canvas>
     <canvas id="hug-scene" aria-hidden="true" hidden></canvas>
-    <button id="btn-hug" type="button" title="让淑雅和甲鱼抱抱，一起看烟花">
-      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-heart"/></svg>抱抱
-    </button>
+    <button type="button" id="wool" aria-label="拖动或轻拍毛线球"><span class="toy yarn" aria-hidden="true"></span></button>
+    <div id="hint" role="status"></div>
     <span id="hug-message" role="status"></span>
   </section>
   <section id="login">
-    <h1><span class="toy house" aria-hidden="true"></span>淑雅和甲鱼的小窝</h1>
+    <h1><span class="toy house" aria-hidden="true"></span>淑雅和甲鱼的家</h1>
     <div class="join">
       <label><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-user"/></svg><input id="li-name" type="text" maxlength="20" autocomplete="nickname" aria-label="昵称" placeholder="输入你的昵称" enterkeyhint="go"></label>
-      <button id="li-go">进入小窝<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-arrow"/></svg></button>
+      <button id="li-go">回家<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-arrow"/></svg></button>
     </div>
     <div id="li-err" role="status"></div>
     <button class="subtle" id="local-start" hidden>先在本机玩</button>
-    <div class="privacy"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-globe"/></svg>无需密码，所有访客都能看到昵称和互动记录</div>
+    <div class="privacy"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-globe"/></svg>免密码进入，昵称、互动记录和玩具位置对访客可见</div>
     <button class="subtle" id="cancel-rename" hidden>取消修改</button>
   </section>
+  <nav class="dock" aria-label="陪伴与照顾">
+    <button class="profile cat" id="profile-cat" type="button" aria-controls="panel-cat" aria-expanded="false">
+      <span class="portrait" aria-hidden="true"><i class="model"></i></span>
+      <span><b>李淑雅</b><small id="state-cat">发呆中</small></span>
+    </button>
+    <button id="btn-hug" type="button" title="让淑雅和甲鱼抱抱，一起看烟花">
+      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-heart"/></svg>抱抱
+    </button>
+    <button class="profile dog" id="profile-dog" type="button" aria-controls="panel-dog" aria-expanded="false">
+      <span class="portrait" aria-hidden="true"><i class="model"></i></span>
+      <span><b>甲鱼</b><small id="state-dog">等你扔球</small></span>
+    </button>
+  </nav>
   <div class="cards">
-  <section class="pet-card cat" aria-labelledby="name-cat">
+  <section id="panel-cat" class="pet-card cat" aria-labelledby="name-cat">
     <div class="identity">
+      <button type="button" class="dismiss" title="收起" aria-label="收起面板">×</button>
       <div class="portrait" aria-hidden="true"><i class="model"></i></div>
       <h2 id="name-cat">李淑雅</h2>
       <span id="days" class="days">陪伴第 1 天</span>
@@ -577,8 +797,9 @@ body:not(.welcome) .room .speech.quiet {opacity:0;pointer-events:none}
     </div>
     <ul id="log" class="log" aria-label="淑雅日记" hidden tabindex="0"></ul>
   </section>
-  <section class="pet-card dog" aria-labelledby="name-dog">
+  <section id="panel-dog" class="pet-card dog" aria-labelledby="name-dog">
     <div class="identity">
+      <button type="button" class="dismiss" title="收起" aria-label="收起面板">×</button>
       <div class="portrait" aria-hidden="true"><i class="model"></i></div>
       <h2 id="name-dog">甲鱼</h2>
       <span id="days-dog" class="days">陪伴第 1 天</span>
@@ -703,6 +924,10 @@ async function relay(input, renew=true, which='cat') {
       referrerPolicy:'strict-origin-when-cross-origin', headers:{'Content-Type':'text/plain;charset=UTF-8'},
       body:JSON.stringify(body), signal:controller.signal
     });
+    if(input.op==='toy') {
+      if(!res.ok)throw new Error('toy');
+      return res.json();
+    }
     if (res.status===401 && renew) {
       storeTicket('', which);
       if (input.op==='read') return relay(input,false,which);
@@ -729,7 +954,15 @@ async function relay(input, renew=true, which='cat') {
     }
     const result=await res.json();
     if (result.ticket) storeTicket(result.ticket, which);
-    return validRoom(result.pet);
+    const state=validRoom(result.pet);
+    if(which==='dog'&&input.op==='read') {
+      if(result.toy) {
+        if(home)home.receive(result.toy);
+        else pendingToy=result.toy;
+      }
+      showDogActivity(state);
+    }
+    return state;
   } finally { clearTimeout(timer); }
 }
 // A sleeping instance can take a minute to start. Only retry reads, never actions.
@@ -938,7 +1171,7 @@ function play(name) {
 
 // The two 3 × 2 atlases use identical pose coordinates.
 let face = 'idle', dogFace = 'idle';
-const autoState = {cat:null,dog:null};
+
 function pose(id, mood) {
   const host = $(id).parentElement;
   if (host.dataset.pose !== mood) host.dataset.pose = mood;
@@ -1007,8 +1240,8 @@ function fillLog(listEl, log, emptyText) {
   }
 }
 function render() {
-  pose('cat', face==='idle' && autoState.cat ? autoState.cat.expression : face);
-  pose('dog', dogFace==='idle' && autoState.dog ? autoState.dog.expression : dogFace);
+  pose('cat', face==='idle' ? home?.look('cat')||face : face);
+  pose('dog', dogFace==='idle' ? home?.look('dog')||dogFace : dogFace);
   fillBars('', pet);
   fillBars('-dog', dog);
   const days = Math.max(1, Math.floor((Date.now() - pet.born) / (24*HOUR)) + 1);
@@ -1034,14 +1267,14 @@ function say(text) { speak('speech',text); }
 function sayDog(text) { speak('speech-dog',text); }
 let faceTimer;
 function flashFace(m, ms, line) {
-  stopAuto('cat');
+  home?.react('cat',m,ms);
   face = m; if (line) say(line); render();
   clearTimeout(faceTimer);
   faceTimer = setTimeout(() => { face = 'idle'; render(); }, ms);
 }
 let dogFaceTimer;
 function flashDogFace(m, ms, line) {
-  stopAuto('dog');
+  home?.react('dog',m,ms);
   dogFace = m; if (line) sayDog(line); render();
   clearTimeout(dogFaceTimer);
   dogFaceTimer = setTimeout(() => { dogFace = 'idle'; render(); }, ms);
@@ -1099,7 +1332,7 @@ $('btn-reset').onclick = () => {
   const now = Date.now();
   pet = { born: now, seen: now, full: 80, mood: 80, energy: 80, log: [{ t: stamp(), text: '一只新的小猫来到了你身边' }] };
   dog = { born: now, seen: now, full: 80, mood: 80, energy: 80, log: [{ t: stamp(), text: '一只新的小狗来到了你身边' }] };
-  save(); saveDog();
+  save(); saveDog();home?.reset();
   say('喵？这里是哪里呀……你好，我叫李淑雅！');
   sayDog('汪？这里是哪里呀……你好，我叫甲鱼！');
   render();
@@ -1128,7 +1361,7 @@ $('btn-play-dog').onclick = () => {
   invitePartner('dog');
 };
 function patDog() {
-  if (dogBusy || connecting) return;
+  if (dogBusy || dogLoading || connecting) return;
   careDog('pat', { mood: 10 }, '摸了摸甲鱼');
   flashDogFace('happy', 1800, pick(['汪汪～甲鱼开心地摇尾巴。','甲鱼把头往你手心里拱，耳朵都贴到后面了。']));
   play('whine');
@@ -1148,6 +1381,7 @@ $('btn-punish-dog').onclick = async () => {
   if (dogCloud) sayDog('正在同步…');
   if (!await careDog('punish', { mood: -25 }, '罚甲鱼面壁思过')) return;
   flashDogFace('sad', 2400, pick(['呜……甲鱼耷拉着耳朵，乖乖面壁思过。', '甲鱼委屈巴巴地坐好，尾巴都垂下来了。']));
+  home?.punish();
   play('whine');
 };
 
@@ -1179,7 +1413,7 @@ for (const suffix of ['', '-dog']) {
     log.hidden = !open;
     book.setAttribute('aria-expanded', String(open));
   };
-  toggle(window.innerWidth >= 700);
+  toggle(false);
   book.onclick = () => {
     toggle(log.hidden);
     if (!log.hidden && log.getBoundingClientRect().bottom > window.innerHeight) {
@@ -1261,8 +1495,8 @@ function watchDirect() {
 function updateControls() {
   const welcome = document.body.classList.contains('welcome');
   $('btn-coop').disabled = connecting;
-  $('cat').disabled = connecting || welcome;
-  $('dog').disabled = connecting || dogLoading || dogBusy || welcome;
+  $('cat').disabled = welcome;
+  $('dog').disabled = welcome;
   for (const button of document.querySelectorAll('.cat .act')) button.disabled = connecting;
   for (const button of document.querySelectorAll('.dog .act, #btn-punish-dog')) {
     button.disabled = connecting || dogLoading || dogBusy;
@@ -1350,60 +1584,69 @@ setInterval(()=>{
   dog=agedDog(dog); saveDog();
   render();
 },30000);
-// V1.1: autonomous behavior is presentation only, never saved or synced.
-const hostOf = id => $(id).parentElement;
-function stopAuto(id) {
-  const a=autoState[id];
-  if(!a) return;
-  clearTimeout(a.timer);
-  autoState[id]=null;
-  delete hostOf(id).dataset.auto;
-  pose(id,id==='cat'?face:dogFace);
-}
-function canAuto(id) {
-  return started && myName && !duetSession && !hugSession && !connecting && !document.hidden &&
-    !document.body.classList.contains('welcome') &&
-    !(id==='cat'?busy:dogBusy||dogLoading) &&
-    (id==='cat'?face:dogFace)==='idle' && !autoState[id];
-}
-function autoAct(id,kind,expression,line,ms) {
-  if(!canAuto(id)) return;
-  const a={expression,timer:null};
-  autoState[id]=a;
-  hostOf(id).dataset.auto=kind;
-  pose(id,expression);
-  (id==='cat'?say:sayDog)(line);
-  a.timer=setTimeout(()=>stopAuto(id),ms);
-}
-function soloAuto(id) {
-  if(!canAuto(id)) return;
-  const p=id==='cat'?pet:dog, n=id==='cat'?'淑雅':'甲鱼';
-  if(p.full<25) return autoAct(id,'stretch','sad',n+'闻了闻饭碗，好像饿了。',3000);
-  if(p.energy<30 || Math.random()<.18) return autoAct(id,'rest','sleep',n+'找了个舒服的位置打盹。',12000);
-  if(p.mood<25) return autoAct(id,'rest','sad',n+'静静地等你来陪伴。',4000);
-  const choices=[['wander','idle',n+'在小窝里散步。',5000],['stretch','happy',n+'伸了个懒腰。',3000],['rest','idle',n+'歪着头发呆。',4000]];
-  autoAct(id,...choices[Math.floor(Math.random()*choices.length)]);
-}
-// Ambient scenes do not call care() or write the shared diary.
+// All unprompted scenes are presentation only. A toy placement travels with
+// the existing dog refresh and never replaces a pet or a diary.
 const room=$('duet').parentElement;
 const recent=[];
-let duetSession,duets,duetLoad,skyNow,due=0,smallDue=0,invite=null,inView=true;
+let duetSession,duets,duetLoad,skyNow,due=0,invite=null,inView=true;
+let home,homeLoading,pendingToy,lastDogAction=0;
 function loadDays() {
   if(!duets && !duetLoad) {
-    duetLoad=import('./duet.js?v=1.2.1').then(m=>m.prepare()).then(api=>{duets=api;})
+    duetLoad=import('./duet.js?v=2.0.0').then(m=>m.prepare()).then(api=>{duets=api;})
       .catch(()=>{duetLoad=null;});
   }
+  return duetLoad;
+}
+function showDogActivity(d) {
+  if(!d?.log?.length||!Number.isSafeInteger(d.seen)||d.seen<=lastDogAction)return;
+  lastDogAction=d.seen;
+  if(!home||Date.now()-d.seen>48000||d.seen>Date.now()+10000||home.busy())return;
+  if(typeof d.log[0]?.text==='string'&&d.log[0].text.endsWith(' 罚甲鱼面壁思过'))home.punish(d.seen);
+}
+async function byWindow() {
+  const at=performance.now();
+  await loadDays();
+  if(!duets){home?.message('窗外的风景还在加载，再点一次试试。');return}
+  if(!duetSession&&!hugSession&&!document.hidden&&!document.body.classList.contains('welcome')&&
+     performance.now()-at<4000)runDuet('window');
 }
 function startDays() {
-  for(const id of ['speech','speech-dog']) speak(id,$(id).textContent);
-  const now=performance.now();
-  due=now+6500+Math.random()*3500;
-  smallDue=now+11000+Math.random()*4000;
+  due=performance.now()+12000+Math.random()*5500;
   loadDays();
+  if(home||homeLoading)return;
+  for(const id of ['speech','speech-dog']) {
+    const bubble=$(id);
+    if(!bubbleTimers.has(bubble))bubble.classList.add('quiet');
+  }
+  homeLoading=import('./home.js?v=2.0.0').then(m=>{
+    if(document.hidden||document.body.classList.contains('welcome'))return;
+    home=m.mount(room,{
+      sound:play,scene:byWindow,sprites:()=>duets?.sprites,sky:()=>skyNow?.(Date.now()),interrupt,
+      stats:id=>id==='cat'?pet:dog,name:()=>myName,
+      expression:id=>{const a=id==='cat'?face:dogFace;return a==='idle'?'':a},
+      pose:(id,look)=>{if((id==='cat'?face:dogFace)==='idle')pose(id,look)},
+      say:(id,line)=>(id==='cat'?say:sayDog)(line),
+      canStroke:id=>!connecting&&(id==='cat'?!busy:!dogLoading&&!dogBusy),
+      stroke:id=>(id==='cat'?pat:patDog)(),
+      online:()=>cloud&&dogCloud&&!connecting&&!dogLoading,
+      share:placement=>relay({op:'toy',name:myName,...placement},false,'dog')
+    });
+    if(pendingToy)home?.receive(pendingToy);
+    pendingToy=null;
+    render();
+  }).catch(()=>{
+    // Keep the ordinary profiles reachable if the room module failed to load.
+    const panel=document.querySelector('.cards');
+    for(const id of ['cat','dog']){
+      $(id).onclick=$('profile-'+id).onclick=()=>{panel.dataset.open=panel.dataset.open===id?'':id};
+      $('panel-'+id).querySelector('.dismiss').onclick=()=>{panel.dataset.open=''};
+    }
+    say('玩具还没加载好，可以先点头像照顾我们。');
+  }).finally(()=>{homeLoading=null});
 }
 function cancelDuet() {
   invite=null;
-  if(!duetSession) return;
+  if(!duetSession)return;
   duetSession.abort();
   duetSession=null;
   delete room.dataset.duet;
@@ -1411,63 +1654,57 @@ function cancelDuet() {
   $('hug-message').textContent='';
 }
 function invitePartner(owner) {
-  // Let the individual play reaction finish. A second pet can then join in,
-  // without recording a second care action or changing its energy.
-  const when=performance.now()+2750;
-  invite={owner,when};
-  smallDue=when+8500;
+  invite={owner,when:performance.now()+2650};
 }
-function runDuet(key) {
+async function runDuet(key) {
   const active=duetSession=new AbortController();
-  room.dataset.duet=key;
-  $('duet').hidden=false;
-  $('hug-message').textContent=duets.descriptions[key];
   recent.unshift(key);
   recent.length=Math.min(3,recent.length);
-  const now=performance.now();
-  due=now+30000+Math.random()*30000;
-  smallDue=now+12500+Math.random()*4400;
-  duets.play(key,$('duet'),active.signal)
-    .catch(()=>{duets=duetLoad=null;})
-    .finally(()=>{if(duetSession===active)cancelDuet();});
+  due=performance.now()+31000+Math.random()*26000;
+  try {
+    await home?.lineup(active.signal);
+    if(active.signal.aborted)return;
+    room.dataset.duet=key;
+    $('duet').hidden=false;
+    $('hug-message').textContent=duets.descriptions[key];
+    await duets.play(key,$('duet'),active.signal);
+  }catch{duets=duetLoad=null}
+  finally{if(duetSession===active)cancelDuet()}
 }
 function autoTick() {
-  if(!started||!myName||document.hidden||!inView||room.classList.contains('hugging')||
-     document.body.classList.contains('welcome')||duetSession||hugSession)return;
+  if(!started||!myName||document.hidden||!inView||document.body.classList.contains('welcome')||
+     duetSession||hugSession||connecting||busy||dogBusy||dogLoading)return;
   const now=performance.now();
-  if(invite && now>invite.when+4500)invite=null;
-  if(connecting||busy||dogBusy||dogLoading)return;
-  if(invite && now<invite.when)return;
-  if((invite||now>=due) && canAuto('cat') && canAuto('dog')) {
-    if(duets) {
-      const climate=skyNow?.(Date.now())||{period:1,weather:'sun',night:false};
-      const key=duets.choose(pet,dog,climate,recent,invite?.owner);
-      invite=null;
-      if(key) {runDuet(key);return;}
-      if(now>=due)due=now+12000;
-    } else {
-      loadDays();due=now+9000;
-    }
+  if(invite&&now>invite.when+4500)invite=null;
+  if(invite&&now<invite.when||face!=='idle'||dogFace!=='idle')return;
+  if(!invite&&(now<due||home?.busy()))return;
+  const owner=invite?.owner;
+  invite=null;
+  if(!duets){loadDays();due=now+7000;return}
+  const climate=skyNow?.(Date.now())||{period:1,weather:'sun',night:false};
+  const key=owner&&home?'yarn':duets.choose(pet,dog,climate,recent,owner);
+  if(key==='yarn'&&home) {
+    recent.unshift(key);recent.length=Math.min(3,recent.length);
+    due=now+30000+Math.random()*22000;
+    home.pass(owner);return;
   }
-  if(now>=smallDue && !invite && now+4500<due && canAuto('cat') && canAuto('dog')) {
-    smallDue=now+8000+Math.random()*7000;
-    soloAuto(Math.random()<.5?'cat':'dog');
-  }
+  if(key)runDuet(key);
+  else due=now+12000;
 }
 setInterval(autoTick,500);
 function interrupt() {
-  stopAuto('cat');stopAuto('dog');cancelDuet();
-  const now=performance.now();
-  if(due<now+5000)due=now+5000;
-  smallDue=now+8000+Math.random()*6000;
+  cancelDuet();
+  due=Math.max(due,performance.now()+8500);
 }
-// Wait for the click before uncovering the pets. Revealing their buttons on
-// pointerdown lets a touch-generated click land on a pet and record a pat.
 document.addEventListener('click',e=>{
+  if(duetSession&&e.target===room)e.preventDefault();
   if(e.target.closest('button') || (duetSession && room.contains(e.target)))interrupt();
 },true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')interrupt()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)interrupt();
+  else if(started&&!home)startDays();
+});
 addEventListener('pagehide',interrupt);
 if('IntersectionObserver' in window) new IntersectionObserver(([entry])=>{
   inView=entry.isIntersecting;
@@ -1478,7 +1715,7 @@ if('IntersectionObserver' in window) new IntersectionObserver(([entry])=>{
 let hugReady, hugSession, hugNoticeTimer;
 const hugButton = $('btn-hug'), hugCanvas = $('hug-scene'), hugMessage = $('hug-message');
 function prepareHug() {
-  return hugReady ??= import('./hug.js?v=1.2.1').then(m => m.prepare()).catch(error => {
+  return hugReady ??= import('./hug.js?v=2.0.0').then(m => m.prepare()).catch(error => {
     hugReady = undefined;
     throw error;
   });
@@ -1496,7 +1733,6 @@ function endHug() {
 }
 hugButton.onclick = async () => {
   if (hugSession || document.hidden || document.body.classList.contains('welcome')) return;
-  stopAuto('cat'); stopAuto('dog');
   cancelDuet();
   clearTimeout(hugNoticeTimer);
   hugMessage.classList.remove('notice');
@@ -1505,7 +1741,7 @@ hugButton.onclick = async () => {
   hugButton.setAttribute('aria-busy', 'true');
   hugMessage.textContent = '正在准备抱抱…';
   try {
-    const playScene = await timed(prepareHug(), 12000);
+    const [playScene] = await Promise.all([timed(prepareHug(),12000),home?.lineup(controller.signal)]);
     if (controller.signal.aborted) return;
     hugMessage.textContent = '淑雅和甲鱼抱在一起，窗外绽放了烟花。';
     hugCanvas.hidden = false;
@@ -1524,7 +1760,7 @@ hugButton.onclick = async () => {
   }
 };
 document.addEventListener('click', event => {
-  if (event.target.closest('.act,#btn-punish-dog,#btn-coop,#btn-reset')) endHug();
+  if (event.target.closest('.act,.profile,#btn-punish-dog,#btn-coop,#btn-reset')) endHug();
 }, true);
 document.addEventListener('keydown', event => { if (event.key === 'Escape') endHug(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) endHug(); });
@@ -1540,7 +1776,7 @@ document.addEventListener('visibilitychange',()=>{
   else resumeSync();
 });
 addEventListener('pageshow',event=>{ if(event.persisted) resumeSync(); });
-import('./window.js?v=1.2.1').then(m=>{skyNow=m.climateAt;m.mountWindow(room);}).catch(()=>{});
+import('./window.js?v=2.0.0').then(m=>{skyNow=m.climateAt;m.mountWindow(room);}).catch(()=>{});
 if(myName) { $('li-name').value=myName; connectCloud(); }
 render();
 </script>

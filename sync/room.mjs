@@ -135,12 +135,16 @@ async function room(id,input,spec) {
   }
   throw bad('conflict',409);
 }
+// One short-lived, public toy placement. Positions use the playable floor,
+// not pixels or a stream of finger movements. Never write a play gesture to
+// the care documents or treat it as a stat-changing action.
+let lastToy;
 const rates = new Map();
 function checkRate(request,kind) {
   // Best-effort per-isolate burst guard. Do not log IPs or names.
   const ip=request.headers.get('CF-Connecting-IP')||'shared';
   const now=Date.now(), key=kind+ip;
-  const limit=kind==='login'?10:kind==='care'?60:100;
+  const limit=kind==='login'?10:kind==='toy'?24:kind==='care'?60:100;
   if(rates.size>1500) rates.clear();
   let item = rates.get(key);
   if(!item || now>=item.until) {item={n:0,until:now+60000};rates.set(key,item);}
@@ -159,6 +163,15 @@ async function inputFor(req) {
   }
   let input;
   try {input=JSON.parse(str+decoder.decode());} catch {throw bad('input');}
+  if(input?.op==='toy') {
+    if(Object.keys(input).some(k=>!['op','ticket','pet','name','kind','x','y','hidden'].includes(k)) ||
+       input.pet!=='dog' || typeof input.ticket!=='string' || input.ticket.length>5200 ||
+       typeof input.name!=='string' || !input.name.trim() || input.name.length>20 ||
+       /[\x00-\x1f\x7f\u2028\u2029]/u.test(input.name) ||
+       !['yarn','ball'].includes(input.kind) || typeof input.hidden!=='boolean' ||
+       ![input.x,input.y].every(v=>Number.isInteger(v) && v>=0 && v<=1000))throw bad('input');
+    return input;
+  }
   if(!input||!['read','care'].includes(input.op)||Object.keys(input).some(k=>!['op','name','action','ticket','pet'].includes(k))) throw bad('input');
   if(input.pet!==undefined && !Object.prototype.hasOwnProperty.call(PETS,input.pet)) throw bad('input');
   const spec=petOf(input);
@@ -187,10 +200,22 @@ export default {
     try {
       const input=await inputFor(req);
       checkRate(req,input.op);
+      if(input.op==='toy') {
+        // Use an existing valid session. Don't start a separate sign-in or
+        // refresh while a shared care operation might be in progress.
+        const session=await openTicket(env,input.ticket);
+        if(!session || !(session.expires>Date.now())) throw bad('session',401);
+        const {name,kind,x,y,hidden}=input;
+        const at=Math.max(Date.now(),(lastToy?.at||0)+1);
+        lastToy={at,name:name.trim(),kind,x,y,hidden};
+        return reply({at});
+      }
       if(!input.ticket) checkRate(req,'login');
       const auth=await guest(env,input.ticket,input.op==='care');
       const pet=await room(auth.id,input,petOf(input));
-      return reply({pet,ticket:auth.ticket});
+      if(lastToy && Date.now()-lastToy.at>12*3600000) lastToy=undefined;
+      const toy=input.op==='read' && input.pet==='dog'?lastToy:undefined;
+      return reply({pet,ticket:auth.ticket,toy});
     }catch(e){return e.status && e.status>=400 && e.status<=599 ? reply({error:e.message},e.status) : reply({error:'connection'},503);}
   }
 };

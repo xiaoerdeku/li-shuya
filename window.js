@@ -79,13 +79,17 @@ function star(c,x,y,r,fill) {
   }
   c.closePath();c.fill();
 }
-// Exact coordinates of each pane in the two 'background-size: cover' room images.
+// Pane masks in the welcome room and in each of the two playable rooms.
 // The curtains, sill, and wooden crossbars stay in the foreground.
 const windows = [
   {w:2022,h:778,x:788,y:53,width:446,height:310,
     panes:'M0 155 L0 143 Q24 104 34 65 Q90 7 213 0 L213 155 Z M238 0 Q355 5 409 58 Q428 116 446 145 L446 155 H238 Z M0 177 H213 V310 H0 Z M238 177 H446 V310 H238 Z'},
   {w:1170,h:780,x:480,y:125,width:211,height:234,
-    panes:'M0 117 L0 92 L22 36 Q44 6 96 0 L96 117 Z M114 0 Q166 6 190 38 L211 97 V117 H114 Z M0 132 H96 V234 H0 Z M114 132 H211 V234 H114 Z'}
+    panes:'M0 117 L0 92 L22 36 Q44 6 96 0 L96 117 Z M114 0 Q166 6 190 38 L211 97 V117 H114 Z M0 132 H96 V234 H0 Z M114 132 H211 V234 H114 Z'},
+  {w:1536,h:1024,x:645,y:105,width:246,height:229,
+    panes:'M0 116 L0 89 L19 43 Q55 2 112 0 L112 116 Z M133 0 Q190 2 225 43 L246 90 V116 H133 Z M0 134 H112 V229 H0 Z M133 134 H246 V229 H133 Z'},
+  {w:1024,h:1536,x:404,y:155,width:218,height:251,
+    panes:'M0 130 L0 103 L26 36 Q57 4 101 0 L101 130 Z M118 0 Q161 4 193 36 L218 109 V130 H118 Z M0 146 H101 V251 H0 Z M118 146 H218 V251 H118 Z'}
 ];
 
 function fit(canvas,w,h,dpr) {
@@ -93,22 +97,24 @@ function fit(canvas,w,h,dpr) {
   return canvas.getContext('2d');
 }
 function place(stage) {
-  const f=windows[+matchMedia('(max-width:620px)').matches];
+  const welcome=document.body.classList.contains('welcome');
+  const f=windows[welcome?+matchMedia('(max-width:620px)').matches:stage.clientWidth<stage.clientHeight?3:2];
   const w=stage.getBoundingClientRect().width,h=stage.getBoundingClientRect().height;
   const scale=Math.max(w/f.w,h/f.h),dpr=Math.min(2,window.devicePixelRatio||1);
   const glass=stage.querySelector('.glass'),lights=stage.querySelector('.lamps');
-  const x=(w-f.w*scale)*.5+f.x*scale,y=(h-f.h*scale)*.5+f.y*scale;
-  const width=f.width*scale,height=f.height*scale;
+  const sx=welcome?scale:w/f.w,sy=welcome?scale:h/f.h;
+  const x=(w-f.w*sx)*.5+f.x*sx,y=(h-f.h*sy)*.5+f.y*sy;
+  const width=f.width*sx,height=f.height*sy;
   Object.assign(glass.style,{left:x+'px',top:y+'px',width:width+'px',height:height+'px'});
   const c=fit(glass,width,height,dpr*1.25),lamp=fit(lights,w,h,dpr);
   c.setTransform(glass.width/f.width,0,0,glass.height/f.height,0,0);
   c.clip(new Path2D(f.panes));
   // Use virtual units to keep flakes round on screens of all shapes.
-  c.scale(f.height/200,f.height/200);
+  c.scale(f.height/200*sy/sx,f.height/200);
   const village=fit(document.createElement('canvas'),width,height,dpr*1.25);
   village.setTransform(c.getTransform());
   lamp.setTransform(lights.width/w,0,0,lights.height/h,0,0);
-  return {c,lamp,village,w,h,W:f.width/f.height*200};
+  return {c,lamp,village,w,h,W:width/height*200};
 }
 
 // A string of tiny golden bulbs and pools of warm light on the wall and rug.
@@ -133,7 +139,7 @@ function lightRoom(stage,{lamp:c,w,h},p) {
   c.stroke();
   for(let i=0;i<count;i++) {
     const u=(i+.5)/count,x=w*u,y=line(u)+2;
-    const r=Math.max(3,h*.013);
+    const r=Math.max(2.6,Math.min(w*.012,h*.01));
     glow(c,x,y,r*9,'#ffbb4eaa','#ff983d00');
     glow(c,x,y,r*3.4,'#fff2a6','#ffad4300');
     circle(c,x,y,r,'#fff4bd');
@@ -318,6 +324,7 @@ export function mountWindow(stage) {
   }
   function resize(){ viewport=null;stamp=-1;redraw(); }
   new ResizeObserver(resize).observe(stage);
+  new MutationObserver(resize).observe(document.body,{attributes:true,attributeFilter:['class']});
   new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;redraw()}).observe(stage);
   document.addEventListener('visibilitychange',redraw);
   addEventListener('pagehide',stop);
