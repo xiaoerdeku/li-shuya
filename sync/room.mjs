@@ -91,7 +91,8 @@ function care(p, input, spec) {
   const now=Date.now(), h=Math.max(0,(now-p.seen)/3600000);
   const full=clamp(p.full-1.2*h), mood=clamp(p.mood-0.8*h), energy=clamp(p.energy+2*h);
   const {action,name}=input;
-  if((action==='feed' && full>=98) || (action==='play' && energy<15) || (action==='sleep' && energy>85))
+  if((action==='feed' && full>=98) || (action==='play' && energy<15) ||
+     (action==='sleep' && energy>85) || (action==='punish' && mood<=5))
     throw bad('changed',409);
   const [line,df,dm,de]=spec.acts[action];
   const t=new Date(now+8*3600000).toISOString().slice(11,16);
@@ -122,6 +123,14 @@ async function room(id,input,spec) {
     });
     if(patch.ok) return decode(patch.body);
     if(patch.status===401) throw bad('session',401);
+    // Report definite refusals separately from timeouts. Log only the
+    // allow-listed action and pet, never a name, document or session.
+    if(patch.status===403 || patch.body?.error?.status==='PERMISSION_DENIED') {
+      console.warn('Firestore write denied',spec===PETS.dog?'dog':'cat',input.action);
+      throw bad('write_denied',403);
+    }
+    if(patch.status===429) throw bad('busy',429);
+    if(patch.body?.error?.status==='INVALID_ARGUMENT') throw bad('write_invalid',422);
     if(!['ABORTED','FAILED_PRECONDITION'].includes(patch.body?.error?.status)) throw bad('write',503);
   }
   throw bad('conflict',409);
