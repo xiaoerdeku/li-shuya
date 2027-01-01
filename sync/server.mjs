@@ -21,7 +21,7 @@ if(!page.includes("const RELAY = '/v1/pet';") || !page.includes("const requested
 const publicOrigin = process.env.RENDER_EXTERNAL_URL ? new URL(process.env.RENDER_EXTERNAL_URL).origin :
   'http://127.0.0.1:'+(process.env.PORT || 10000);
 // Only serve the same local art assets as GitHub Pages.
-const scripts = new Map(['hug', 'window', 'duet'].map(name => {
+const scripts = new Map(['hug', 'window', 'duet', 'frames'].map(name => {
   const path = '/' + name + '.js';
   return [path, readFileSync(new URL('..' + path, import.meta.url))];
 }));
