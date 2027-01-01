@@ -436,6 +436,34 @@ h2 {letter-spacing:.015em; font-size:21px; font-weight:800}
   bottom:26%; text-align:center; font-size:13px; background:#fffaf1; color:#863a37;
   box-shadow:0 3px 14px #822d2626; padding:8px 12px; border-radius:14px;
 }
+/* V1.2 我们的小日子. The layers never receive a touch or change the card layout. */
+.landscape,.landscape>*,#duet {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.landscape {
+  background:inherit;isolation:isolate;transform-origin:50% 27%;
+  transition:transform 1.25s cubic-bezier(.45,.03,.25,1);
+}
+.shade {background:var(--sky-tone,transparent); opacity:var(--sky-shade,0); mix-blend-mode:multiply}
+.overcast {background:#55759d; opacity:var(--cloud-shade,0)}
+.room[data-period="3"] .landscape,.room[data-period="4"] .landscape {background-color:#594454}
+.room[data-duet="window"] .landscape {transform:scale(1.28)}
+@media (max-width:620px) {.room[data-duet="window"] .landscape{transform:scale(1.42)}}
+.room .ground {opacity:.87}
+.room .pet .model {filter:brightness(var(--pet-light,1)) drop-shadow(1px 3px 2px #9f522425)}
+.room[data-period] .light {opacity:var(--pet-light)}
+.room:is([data-weather="snow"],[data-weather="rain"]) .light {opacity:.1}
+#duet {filter:brightness(var(--pet-light,1))}
+.room[data-duet] :is(.pet,.ground,.light) {visibility:hidden}
+.room[data-duet] :is(.speech,#btn-hug) {opacity:0;pointer-events:none}
+.room[data-duet] .resident {pointer-events:none}
+.room[data-duet] #btn-hug:focus-visible {opacity:1;pointer-events:auto}
+.room[data-duet] {cursor:pointer;touch-action:manipulation}
+body:not(.welcome) .room .speech.quiet {opacity:0;pointer-events:none}
+@media (max-width:620px){
+  .room .speech {max-width:96%;font-size:clamp(11.5px,3.18cqw,14px)}
+}
+@media (prefers-reduced-motion:reduce) {.room[data-duet="window"] .landscape {transform:none}}
+.room[data-period="3"] .ground,.room[data-period="4"] .ground {filter:brightness(.32) blur(3px)}
+
 </style>
 </head>
 <body class="welcome">
@@ -464,6 +492,10 @@ h2 {letter-spacing:.015em; font-size:21px; font-weight:800}
     </div>
   </header>
   <section class="room" aria-label="淑雅和甲鱼的小窝">
+    <div class="landscape" aria-hidden="true">
+      <div class="shade"></div><div class="overcast"></div>
+      <canvas class="lamps"></canvas><canvas class="glass"></canvas>
+    </div>
     <div class="light" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <div class="resident cat" data-pose="idle">
       <div class="speech" id="speech" role="status">你好呀，我是李淑雅～</div>
@@ -491,6 +523,7 @@ h2 {letter-spacing:.015em; font-size:21px; font-weight:800}
         </span>
       </button>
     </div>
+    <canvas id="duet" aria-hidden="true" hidden></canvas>
     <canvas id="hug-scene" aria-hidden="true" hidden></canvas>
     <button id="btn-hug" type="button" title="让淑雅和甲鱼抱抱，一起看烟花">
       <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-heart"/></svg>抱抱
@@ -969,8 +1002,15 @@ function render() {
   $('btn-sound').setAttribute('aria-pressed', String(soundOn));
   $('btn-sound').title = soundOn ? '关闭声音' : '开启声音';
 }
-function say(text) { $('speech').textContent = text; }
-function sayDog(text) { $('speech-dog').textContent = text; }
+const bubbleTimers = new WeakMap();
+function speak(id, text) {
+  const el=$(id);
+  el.textContent=text;el.classList.remove('quiet');
+  clearTimeout(bubbleTimers.get(el));
+  bubbleTimers.set(el,setTimeout(()=>el.classList.add('quiet'),4200));
+}
+function say(text) { speak('speech',text); }
+function sayDog(text) { speak('speech-dog',text); }
 let faceTimer;
 function flashFace(m, ms, line) {
   stopAuto('cat');
@@ -1015,6 +1055,7 @@ $('btn-play').onclick = () => {
   care('play', {mood:25, energy:-12, full:-5}, '陪淑雅玩了逗猫棒');
   flashFace('excited', 2600, '淑雅追着逗猫棒蹦来蹦去，开心极了！');
   play('meow');
+  invitePartner('cat');
 };
 function pat() {
   if (busy || connecting) return;
@@ -1063,6 +1104,7 @@ $('btn-play-dog').onclick = () => {
   careDog('play', { mood: 25, energy: -12, full: -5 }, '陪甲鱼玩扔球游戏');
   flashDogFace('excited', 2600, '汪！甲鱼追着球飞奔出去，尾巴摇成螺旋桨！');
   play('bark');
+  invitePartner('dog');
 };
 function patDog() {
   if (dogBusy || connecting) return;
@@ -1105,6 +1147,7 @@ function showApp() {
   $('login').style.display = 'none';
   updateControls();
   render(); coopBanner();
+  startDays();
   prepareHug().catch(() => {}); // An asset failure never blocks the main game.
 }
 $('cancel-rename').onclick = showApp;
@@ -1296,7 +1339,7 @@ function stopAuto(id) {
   pose(id,id==='cat'?face:dogFace);
 }
 function canAuto(id) {
-  return started && myName && !hugSession && !connecting && !document.hidden &&
+  return started && myName && !duetSession && !hugSession && !connecting && !document.hidden &&
     !document.body.classList.contains('welcome') &&
     !(id==='cat'?busy:dogBusy||dogLoading) &&
     (id==='cat'?face:dogFace)==='idle' && !autoState[id];
@@ -1319,18 +1362,95 @@ function soloAuto(id) {
   const choices=[['wander','idle',n+'在小窝里散步。',5000],['stretch','happy',n+'伸了个懒腰。',3000],['rest','idle',n+'歪着头发呆。',4000]];
   autoAct(id,...choices[Math.floor(Math.random()*choices.length)]);
 }
-function autoTick() {
-  if(canAuto('cat')&&canAuto('dog')&&[pet,dog].every(p=>p.full>=25&&p.energy>=35&&p.mood>=30)&&Math.random()<.35){
-    const playTogether=Math.random()<.5;
-    autoAct('cat','greet',playTogether?'excited':'happy',playTogether?'淑雅邀请甲鱼一起玩！':'淑雅凑过去和甲鱼打招呼。',5000);
-    autoAct('dog','greet',playTogether?'excited':'happy',playTogether?'甲鱼开心地回应淑雅！':'甲鱼摇摇尾巴回应淑雅。',5000);
-  } else soloAuto(Math.random()<.5?'cat':'dog');
+// Ambient scenes do not call care() or write the shared diary.
+const room=$('duet').parentElement;
+const recent=[];
+let duetSession,duets,duetLoad,skyNow,due=0,smallDue=0,invite=null,inView=true;
+function loadDays() {
+  if(!duets && !duetLoad) {
+    duetLoad=import('./duet.js').then(m=>m.prepare()).then(api=>{duets=api;})
+      .catch(()=>{duetLoad=null;});
+  }
 }
-setInterval(autoTick,9000);
-document.addEventListener('pointerdown',e=>{
-  if(e.target.closest('button')) {stopAuto('cat');stopAuto('dog');}
+function startDays() {
+  for(const id of ['speech','speech-dog']) speak(id,$(id).textContent);
+  const now=performance.now();
+  due=now+6500+Math.random()*3500;
+  smallDue=now+11000+Math.random()*4000;
+  loadDays();
+}
+function cancelDuet() {
+  invite=null;
+  if(!duetSession) return;
+  duetSession.abort();
+  duetSession=null;
+  delete room.dataset.duet;
+  $('duet').hidden=true;
+  $('hug-message').textContent='';
+}
+function invitePartner(owner) {
+  // Let the individual play reaction finish. A second pet can then join in,
+  // without recording a second care action or changing its energy.
+  const when=performance.now()+2750;
+  invite={owner,when};
+  smallDue=when+8500;
+}
+function runDuet(key) {
+  const active=duetSession=new AbortController();
+  room.dataset.duet=key;
+  $('duet').hidden=false;
+  $('hug-message').textContent=duets.descriptions[key];
+  recent.unshift(key);
+  recent.length=Math.min(3,recent.length);
+  const now=performance.now();
+  due=now+30000+Math.random()*30000;
+  smallDue=now+12500+Math.random()*4400;
+  duets.play(key,$('duet'),active.signal)
+    .catch(()=>{duets=duetLoad=null;})
+    .finally(()=>{if(duetSession===active)cancelDuet();});
+}
+function autoTick() {
+  if(!started||!myName||document.hidden||!inView||room.classList.contains('hugging')||
+     document.body.classList.contains('welcome')||duetSession||hugSession)return;
+  const now=performance.now();
+  if(invite && now>invite.when+4500)invite=null;
+  if(connecting||busy||dogBusy||dogLoading)return;
+  if(invite && now<invite.when)return;
+  if((invite||now>=due) && canAuto('cat') && canAuto('dog')) {
+    if(duets) {
+      const climate=skyNow?.(Date.now())||{period:1,weather:'sun',night:false};
+      const key=duets.choose(pet,dog,climate,recent,invite?.owner);
+      invite=null;
+      if(key) {runDuet(key);return;}
+      if(now>=due)due=now+12000;
+    } else {
+      loadDays();due=now+9000;
+    }
+  }
+  if(now>=smallDue && !invite && now+4500<due && canAuto('cat') && canAuto('dog')) {
+    smallDue=now+8000+Math.random()*7000;
+    soloAuto(Math.random()<.5?'cat':'dog');
+  }
+}
+setInterval(autoTick,500);
+function interrupt() {
+  stopAuto('cat');stopAuto('dog');cancelDuet();
+  const now=performance.now();
+  if(due<now+5000)due=now+5000;
+  smallDue=now+8000+Math.random()*6000;
+}
+// Wait for the click before uncovering the pets. Revealing their buttons on
+// pointerdown lets a touch-generated click land on a pet and record a pat.
+document.addEventListener('click',e=>{
+  if(e.target.closest('button') || (duetSession && room.contains(e.target)))interrupt();
 },true);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){stopAuto('cat');stopAuto('dog');}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')interrupt()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();});
+addEventListener('pagehide',interrupt);
+if('IntersectionObserver' in window) new IntersectionObserver(([entry])=>{
+  inView=entry.isIntersecting;
+  if(!inView)interrupt();
+}).observe(room);
 
 // A hug is entirely local. No care action, diary update, or shared room write.
 let hugReady, hugSession, hugNoticeTimer;
@@ -1345,6 +1465,7 @@ function endHug() {
   if (!hugSession) return;
   hugSession.abort();
   hugSession = null;
+  interrupt(); // Give the room a quiet moment after the fireworks.
   hugCanvas.hidden = true;
   hugCanvas.parentElement.classList.remove('hugging');
   hugButton.disabled = false;
@@ -1354,6 +1475,7 @@ function endHug() {
 hugButton.onclick = async () => {
   if (hugSession || document.hidden || document.body.classList.contains('welcome')) return;
   stopAuto('cat'); stopAuto('dog');
+  cancelDuet();
   clearTimeout(hugNoticeTimer);
   hugMessage.classList.remove('notice');
   const controller = hugSession = new AbortController();
@@ -1396,6 +1518,7 @@ document.addEventListener('visibilitychange',()=>{
   else resumeSync();
 });
 addEventListener('pageshow',event=>{ if(event.persisted) resumeSync(); });
+import('./window.js').then(m=>{skyNow=m.climateAt;m.mountWindow(room);}).catch(()=>{});
 if(myName) { $('li-name').value=myName; connectCloud(); }
 render();
 </script>
