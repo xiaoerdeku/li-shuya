@@ -638,7 +638,7 @@ const requested = new URLSearchParams(location.search).get('sync');
 let sdk, ref, dogRef, initializing, ticket = '', dogTicket = '', preferred = 'backup';
 let route = '', epoch = 0, unsub, retryTimer, checkTimer, watchTimer;
 let failures = 0, revision = 0, polling = false, reconnectPending = false;
-let dogTimer, dogNopet = false;
+let dogTimer, dogNopet = false, dogRevision = 0;
 try {
   ticket = localStorage.getItem(TICKET_KEY) || '';
   dogTicket = localStorage.getItem(DOG_TICKET_KEY) || '';
@@ -708,8 +708,23 @@ async function relay(input, renew=true, which='cat') {
       if (input.op==='read') return relay(input,false,which);
     }
     if (!res.ok) {
-      // Old relay without pet support answers 400 to pet:'dog'. Fall back to local dog.
-      if (which==='dog' && res.status===400) throw new Error('nopet');
+      // Only a failed read can indicate an older relay without a dog room.
+      if (which==='dog' && input.op==='read' && res.status===400) throw new Error('nopet');
+      if (input.op==='care') {
+        const code = (await res.json().catch(()=>null))?.error;
+        if (res.status===403 && code==='write_denied') throw new Error('write_denied');
+        if (which==='dog') {
+          if (res.status===401 && code==='session') {
+            // The server explicitly rejected this session before committing.
+            // Renew once. Never replay a write after a timeout or lost reply.
+            if (!renew) throw new Error('session');
+            await relay({op:'read'},false,'dog');
+            return relay(input,false,'dog');
+          }
+          if (res.status===429) throw new Error('busy');
+          if (res.status===400 || code==='write_invalid') throw new Error('input');
+        }
+      }
       throw new Error(res.status===409 ? 'changed' : 'sync');
     }
     const result=await res.json();
@@ -824,6 +839,10 @@ async function care(action, delta, text) {
     render();
   } catch(e) {
     // A timed-out write may already have committed. Read back, never blindly repeat it.
+    if (e.message==='write_denied' || e.code==='permission-denied') {
+      say('云端拒绝了这次操作，淑雅的状态没有改变。');
+      return;
+    }
     if (e.message==='changed') say('淑雅的状态变了，正在更新…');
     else say('这次互动还没确认，正在重新连接。请稍后看日记。');
     reconnectPending = true;
@@ -836,35 +855,37 @@ async function care(action, delta, text) {
 }
 
 async function careDog(action, delta, text) {
-  if (dogBusy || !myName || connecting) return;
+  if (dogBusy || dogLoading || !myName || connecting) return false;
   const name = myName, entry = { t: stamp(), text:name + ' ' + text };
-  // dogCloud: only when the relay accepted pet:'dog' (deployed backend supports it)
-  if (!dogCloud) { dog = applyDogCare2(dog, delta, entry); saveDog(); render(); return; }
+  if (!dogCloud) { dog = applyDogCare2(dog, delta, entry); saveDog(); render(); return true; }
   dogBusy = true;
+  dogRevision++;
+  clearTimeout(dogTimer);
+  updateControls();
   let refresh = 7000;
   try {
     // 甲鱼始终走同步中转：它负责在首次访问时自动创建房间（cat 与 dog 各一间）
     const saved = await relay({op:'care', action, name}, true, 'dog');
     dog = agedDog(saved); saveDog(); render();
+    return true;
   } catch (e) {
-    if (e.message === 'nopet') {
-      // A 400 on a dog care can mean an old relay without pet:'dog', or one that does not know this action yet.
-      let dogReadOk = false;
-      try { dog = agedDog(await relay({op:'read'}, true, 'dog')); dogReadOk = true; saveDog(); render(); } catch {}
-      if (dogReadOk) { sayDog('云端还没更新到这个动作，稍后再试一次吧。'); return; }
-      // Relay is still an older build: keep 甲鱼 purely local for now.
-      dogCloud = false; dogNopet = true;
-      dog = applyDogCare2(dog, delta, entry); saveDog(); render();
-      sayDog('甲鱼先记在本机啦（云端同步等下次更新）');
-      return;
+    // The dog always uses the relay. Switching the cat to a different route
+    // cannot fix a rejected dog action. Reconcile only the dog's state.
+    switch (e.message) {
+      case 'write_denied':
+        sayDog(action==='punish' ? '云端拒绝了惩罚，甲鱼没有扣分。' : '云端拒绝了这次操作，甲鱼的状态没有改变。');
+        break;
+      case 'input': sayDog('云端未接受这个动作，没有保存。'); break;
+      case 'busy': sayDog('操作太快啦，这次没记上。稍后再试吧。'); break;
+      case 'changed': sayDog('甲鱼的状态变了，正在更新…'); refresh=300; break;
+      case 'session': sayDog('登录已过期，这次没有保存。正在恢复…'); refresh=300; break;
+      default: sayDog('还没收到确认，正在核对甲鱼的日记。'); refresh=800;
     }
-    if (e.message === 'changed') { sayDog('甲鱼的状态变了，正在更新…'); refresh = 800; }
-    else { sayDog('这次互动还没确认，正在重新连接。请稍后看日记。'); reconnectPending = true; }
-    if (e.message !== 'changed') preferred = route === 'direct' ? 'backup' : 'direct';
+    return false;
   } finally {
     dogBusy = false;
-    if (reconnectPending) { reconnectPending = false; connectCloud(); }
-    else if (cloud) scheduleDogSync(refresh);
+    updateControls();
+    if (cloud) scheduleDogSync(refresh);
   }
 }
 const HOUR = 3600 * 1000, KEY = 'shuya.public.local.pet.v1';
@@ -1121,10 +1142,11 @@ $('btn-sleep-dog').onclick = () => {
   flashDogFace('sleep', 3000, '甲鱼盘成一团，呼呼地睡着了…… zzz');
   play('sleep');
 };
-$('btn-punish-dog').onclick = () => {
-  if (dogBusy || connecting) return;
+$('btn-punish-dog').onclick = async () => {
+  if (dogBusy || dogLoading || connecting) return;
   if (dog.mood <= 5) { flashDogFace('sad', 1600, '甲鱼已经蔫蔫的了，就别再罚它啦。'); play('sad'); return; }
-  careDog('punish', { mood: -25 }, '罚甲鱼面壁思过');
+  if (dogCloud) sayDog('正在同步…');
+  if (!await careDog('punish', { mood: -25 }, '罚甲鱼面壁思过')) return;
   flashDogFace('sad', 2400, pick(['呜……甲鱼耷拉着耳朵，乖乖面壁思过。', '甲鱼委屈巴巴地坐好，尾巴都垂下来了。']));
   play('whine');
 };
@@ -1181,15 +1203,15 @@ function scheduleDogSync(delay=7000) {
 }
 async function syncDog() {
   if (!cloud || dogNopet || dogLoading || dogBusy || connecting || document.hidden) return;
-  const run=epoch;
+  const run=epoch, before=dogRevision;
   let ok=false;
   try {
     const data=await relay({op:'read'}, true, 'dog');
-    if (run===epoch && !dogBusy) { dog=agedDog(data); dogCloud=true; saveDog(); render(); ok=true; }
+    if (run===epoch && before===dogRevision && !dogBusy) { dog=agedDog(data); dogCloud=true; saveDog(); render(); ok=true; }
   } catch (e) {
-    if (e.message==='nopet') dogNopet=true;
+    if (run===epoch && before===dogRevision && e.message==='nopet') dogNopet=true;
   } finally {
-    if (run===epoch) scheduleDogSync(ok?7000:20000);
+    if (run===epoch && before===dogRevision) scheduleDogSync(ok?7000:20000);
   }
 }
 function scheduleCheck(delay=7000) {
@@ -1240,10 +1262,10 @@ function updateControls() {
   const welcome = document.body.classList.contains('welcome');
   $('btn-coop').disabled = connecting;
   $('cat').disabled = connecting || welcome;
-  $('dog').disabled = connecting || dogLoading || welcome;
+  $('dog').disabled = connecting || dogLoading || dogBusy || welcome;
   for (const button of document.querySelectorAll('.cat .act')) button.disabled = connecting;
   for (const button of document.querySelectorAll('.dog .act, #btn-punish-dog')) {
-    button.disabled = connecting || dogLoading;
+    button.disabled = connecting || dogLoading || dogBusy;
   }
 }
 function setConnecting(value) {
