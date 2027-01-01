@@ -1,3 +1,5 @@
+import {frameDue} from './frames.js';
+
 // Both players see the same imaginary weather. Beijing has a fixed UTC+8 offset.
 const HOUR = 3600000;
 const unit = x => x - Math.floor(x);
@@ -103,8 +105,10 @@ function place(stage) {
   c.clip(new Path2D(f.panes));
   // Use virtual units to keep flakes round on screens of all shapes.
   c.scale(f.height/200,f.height/200);
+  const village=fit(document.createElement('canvas'),width,height,dpr*1.25);
+  village.setTransform(c.getTransform());
   lamp.setTransform(lights.width/w,0,0,lights.height/h,0,0);
-  return {c,lamp,w,h,W:f.width/f.height*200};
+  return {c,lamp,village,w,h,W:f.width/f.height*200};
 }
 
 // A string of tiny golden bulbs and pools of warm light on the wall and rug.
@@ -138,18 +142,24 @@ function lightRoom(stage,{lamp:c,w,h},p) {
   c.restore();
 }
 
-function cloud(c,x,y,s,n) {
-  c.save();c.translate(x,y);c.scale(s,s);
+// Only daylight and accumulated snow change the village. Reuse this layer
+// while the clouds, stars, raindrops and snowflakes move each frame.
+function backdrop(view,state,p) {
+  const {c,W,village}=view, n=p.night;
+  village.clearRect(0,0,W+1,201);
+  landscape(village,W,state,p);
+  const gradient=c.createLinearGradient(0,0,0,170);
+  gradient.addColorStop(0,'#'+p.top);gradient.addColorStop(1,'#'+p.bottom);
+  view.skyTint=gradient;
   const g=c.createLinearGradient(0,-17,0,13);
   g.addColorStop(0,'#'+color('ffffff','837db5',n));
   g.addColorStop(.66,'#'+color('fffef7','696297',n));
   g.addColorStop(1,'#'+color('c9d9e5','494276',n));
-  c.fillStyle=g;c.beginPath();
+  view.cloudTint=g;
+  const shape=view.cloudShape=new Path2D();
   for(const [dx,dy,r] of [[-17,3,10],[14,2,11],[-3,-2,16],[0,4,9]]) {
-    c.moveTo(dx+r,dy);c.arc(dx,dy,r,0,2*Math.PI);
+    shape.moveTo(dx+r,dy);shape.arc(dx,dy,r,0,2*Math.PI);
   }
-  c.fill();
-  c.restore();
 }
 function landscape(c,W,{weather,snowAge},p) {
   const snow=weather==='snow',n=p.night;
@@ -193,7 +203,7 @@ function landscape(c,W,{weather,snowAge},p) {
 function precipitation(c,W,t,type) {
   if(type==='snow') {
     for(let i=0;i<65;i++) {
-      const r=random(28+i),y=unit(random(79+i)+t*(.09+.18*r))*210;
+      const r=random(28+i),y=unit(random(79+i)+t*(.09+.18*r))*210-5;
       const x=random(1028+i)*W+Math.sin(i+t*.95)*9;
       circle(c,x,y,1.2+2.4*r,'#ffffffd9');
       if(i%9===0)star(c,x,y,5,'white');
@@ -220,12 +230,10 @@ function precipitation(c,W,t,type) {
   }
   c.restore();
 }
-function sky({c,W},state,p,t,watch) {
+function sky({c,W,village,skyTint,cloudTint,cloudShape},state,p,t,watch) {
   const {weather,h}=state;
   const {night:n,grey:g}=p;
-  const gradient=c.createLinearGradient(0,0,0,170);
-  gradient.addColorStop(0,'#'+p.top);gradient.addColorStop(1,'#'+p.bottom);
-  c.fillStyle=gradient;c.fillRect(0,0,W,201);
+  c.fillStyle=skyTint;c.fillRect(0,0,W,201);
   c.save();
   if(n>.1) {
     for(let i=0;i<45;i++) {
@@ -257,24 +265,26 @@ function sky({c,W},state,p,t,watch) {
       c.quadraticCurveTo(x+18,y+15,x+20,y+9);c.bezierCurveTo(x+2,y+14,x-8,y-10,x+4,y-21);c.fill();
     } else circle(c,x,y,17,'#fff6c6');
   }
+  c.fillStyle=cloudTint;
+  c.globalAlpha=weather==='sun'?clamp(.96-n):.88;
   for(let i=0;i<(weather==='sun'?3:7);i++) {
-    c.globalAlpha=weather==='sun'?clamp(.96-n):.88;
     const x=unit(i*.389+t*(i%2 ? .026:.017))*(W+130)-65;
     const y=(i%3===0?80:i%3===1?42:65)+Math.sin(i*72)*22;
-    cloud(c,x,y,(i%2?1.1:1.45)*(1+g*.42),n);
+    const s=(i%2?1.1:1.45)*(1+g*.42);
+    c.save();c.translate(x,y);c.scale(s,s);c.fill(cloudShape);c.restore();
   }
   c.restore();
-  landscape(c,W,state,p);
+  c.drawImage(village.canvas,0,0,W,200);
   precipitation(c,W,t,weather);
   c.fillStyle='#e6f6ff17';
   c.beginPath();c.moveTo(W*.29,0);c.lineTo(W*.39,0);c.lineTo(0,185);c.lineTo(0,140);c.fill();
 }
 export function mountWindow(stage) {
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-  let timer,viewport,stamp=-1,state,p,inView=true,watchStart;
-  function redraw() {
-    clearTimeout(timer);
-    if(document.hidden||!inView)return;
+  // Use a monotonic clock for motion, and wall time for the weather forecast.
+  const origin=Date.now()/1000%86400-performance.now()/1000;
+  let frame,timer,viewport,stamp=-1,state,p,inView=true,watchStart;
+  function paint(now) {
     const ms=Date.now(),minute=Math.floor(ms/60000);
     if(!viewport) viewport=place(stage);
     if(stamp!==minute) {
@@ -283,21 +293,34 @@ export function mountWindow(stage) {
       stage.dataset.period=state.period;
       stage.setAttribute('aria-label','淑雅和甲鱼的小窝，'+state.label+'（模拟天气）');
       lightRoom(stage,viewport,p);
+      backdrop(viewport,state,p);
     }
     const watch=stage.dataset.duet==='window';
     if(!watch)watchStart=undefined;
-    else watchStart ??= performance.now();
-    const elapsed=watch?(performance.now()-watchStart)/1000:0;
-    // Only the small piece of glass animates. No per-frame layout or networking.
-    const wet=['rain','snow'].includes(state.weather);
-    sky(viewport,state,p,reduce.matches?1.5:ms/1000%86400,reduce.matches?0:elapsed);
-    const interval=reduce.matches ? Infinity : wet||watch?64:p.night>.18?110:180;
-    timer=setTimeout(redraw,Math.min(interval,60005-ms%60000));
+    else watchStart ??= now;
+    const elapsed=watch?(now-watchStart)/1000:0;
+    sky(viewport,state,p,reduce.matches?1.5:origin+now/1000,reduce.matches?0:elapsed);
+  }
+  function animateWindow(now) {
+    if(frameDue(now)) paint(now);
+    frame=requestAnimationFrame(animateWindow);
+  }
+  function stop() {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+  }
+  function redraw() {
+    stop();
+    if(document.hidden||!inView)return;
+    paint(performance.now());
+    if(reduce.matches) timer=setTimeout(redraw,60005-Date.now()%60000);
+    else frame=requestAnimationFrame(animateWindow);
   }
   function resize(){ viewport=null;stamp=-1;redraw(); }
   new ResizeObserver(resize).observe(stage);
   new IntersectionObserver(([entry])=>{inView=entry.isIntersecting;redraw()}).observe(stage);
   document.addEventListener('visibilitychange',redraw);
+  addEventListener('pagehide',stop);
   addEventListener('pageshow',resize);
   addEventListener('resize',resize);
   reduce.addEventListener('change',redraw);

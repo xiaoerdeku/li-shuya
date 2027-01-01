@@ -1,3 +1,5 @@
+import {frameDue} from './frames.js';
+
 // Time-based toy theatre. Coordinates are measured in pet widths, with both
 // actors standing on the same rug as the regular pet controls.
 const PI=Math.PI, TAU=2*PI;
@@ -315,7 +317,7 @@ function animate(key,canvas,signal,sprites) {
     const reduced=matchMedia('(prefers-reduced-motion: reduce)');
     const c=canvas.getContext('2d');
     const duration=durations[key],start=performance.now();
-    let frame,ctx,resize=true,last=-1;
+    let frame,ctx,resize=true;
     function measure() {
       const w=stage.clientWidth,h=stage.clientHeight,s=cat.offsetWidth;
       const scale=Math.min(devicePixelRatio||1,2);
@@ -338,9 +340,8 @@ function animate(key,canvas,signal,sprites) {
       const elapsed=Math.max(0,(now-start)/1000);
       if(elapsed>=(reduced.matches?3.65:duration))return stop();
       try {
-        if(resize||(!reduced.matches&&elapsed-last>=1/48)) {
+        if(resize||(!reduced.matches&&frameDue(now))) {
           if(resize) measure();
-          last=elapsed;
           const t=reduced.matches?(key==='nose'?1.84:duration*.48):elapsed;
           c.clearRect(-ctx.W,-ctx.H,ctx.W*2,ctx.H*2);
           switch(key) {

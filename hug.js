@@ -1,3 +1,5 @@
+import {frameDue} from './frames.js';
+
 // A small, self-contained scene. All positions are evaluated from elapsed time,
 // so a slow frame never changes a rocket's flight path or the end of the hug.
 const TAU = Math.PI * 2;
@@ -264,7 +266,7 @@ function play(canvas, signal, art) {
       const t=(now-start)/1000;
       if(t>=duration) return stop();
       try {
-        const repaint=resize || !still || (last<=.28 && t>.28);
+        const repaint=resize || (still ? last<=.28 && t>.28 : frameDue(now));
         if(resize) {measure();resize=false;}
         if(repaint) draw(t);
         last=t;

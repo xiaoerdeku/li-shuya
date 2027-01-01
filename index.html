@@ -218,7 +218,7 @@ h2 {letter-spacing:.015em; font-size:21px; font-weight:800}
 .mood {--meter:#f27986}
 .energy {--meter:#61acde}
 .bar {grid-row:2; grid-column:1/-1; height:8px; border-radius:10px; background:var(--line); overflow:hidden}
-.bar i {display:block; height:100%; background:var(--meter); border-radius:inherit; transition:width .38s; box-shadow:inset 0 -2px #70381812}
+.bar i {display:block; height:100%; background:var(--meter); border-radius:inherit; transform-origin:left center; transition:transform .38s; box-shadow:inset 0 -2px #70381812}
 .stat:has(.low) strong {color:var(--coral)}
 .actions {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px}
 .act {
@@ -967,7 +967,7 @@ function fillBars(prefix, p) {
     const id = prefix ? 'bar-' + k + prefix : 'bar-' + k;
     const el = $(id); if (!el) continue;
     $('value-' + k + prefix).textContent = p[k];
-    el.firstElementChild.style.width = p[k] + '%';
+    el.firstElementChild.style.transform = 'scaleX(' + (p[k] / 100) + ')';
     el.classList.toggle('low', p[k] < 25);
   }
 }
@@ -1368,7 +1368,7 @@ const recent=[];
 let duetSession,duets,duetLoad,skyNow,due=0,smallDue=0,invite=null,inView=true;
 function loadDays() {
   if(!duets && !duetLoad) {
-    duetLoad=import('./duet.js').then(m=>m.prepare()).then(api=>{duets=api;})
+    duetLoad=import('./duet.js?v=1.2.1').then(m=>m.prepare()).then(api=>{duets=api;})
       .catch(()=>{duetLoad=null;});
   }
 }
@@ -1456,7 +1456,7 @@ if('IntersectionObserver' in window) new IntersectionObserver(([entry])=>{
 let hugReady, hugSession, hugNoticeTimer;
 const hugButton = $('btn-hug'), hugCanvas = $('hug-scene'), hugMessage = $('hug-message');
 function prepareHug() {
-  return hugReady ??= import('./hug.js').then(m => m.prepare()).catch(error => {
+  return hugReady ??= import('./hug.js?v=1.2.1').then(m => m.prepare()).catch(error => {
     hugReady = undefined;
     throw error;
   });
@@ -1518,7 +1518,7 @@ document.addEventListener('visibilitychange',()=>{
   else resumeSync();
 });
 addEventListener('pageshow',event=>{ if(event.persisted) resumeSync(); });
-import('./window.js').then(m=>{skyNow=m.climateAt;m.mountWindow(room);}).catch(()=>{});
+import('./window.js?v=1.2.1').then(m=>{skyNow=m.climateAt;m.mountWindow(room);}).catch(()=>{});
 if(myName) { $('li-name').value=myName; connectCloud(); }
 render();
 </script>
