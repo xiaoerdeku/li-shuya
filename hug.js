@@ -89,14 +89,14 @@ function display(narrow) {
 }
 
 function fireworks(c, w, h, t, bursts) {
-  const unit = h/390;
+  const scale = Math.min(h,w*.95),unit = scale/390;
   c.save();
   c.lineCap='round';
   c.globalCompositeOperation='lighter';
   for(const {when,x,y,radius,heart,sparks} of bursts) {
     const age=t-when;
     if (age<-.57 || age>1.36) continue;
-    const X=x*w, Y=y*h, R=radius*h, first=sparks[0];
+    const X=x*w, Y=y*h, R=radius*scale, first=sparks[0];
     if (age<0) {
       if (heart) continue;
       // A rising comet trails gold dust as it slows near the apex.
@@ -114,7 +114,7 @@ function fireworks(c, w, h, t, bursts) {
     // Exponential drag in both axes, gravity only in the vertical direction.
     const expansion=1-Math.exp(-3.45*age);
     const span=R*expansion;
-    const gravity=(heart ? .033 : .102)*h;
+    const gravity=(heart ? .033 : .102)*scale;
     const trail=Math.max(0,age-(heart?.065:.145));
     const prev=R*(1-Math.exp(-3.45*trail));
     if(age<.43) {
@@ -243,7 +243,9 @@ function play(canvas, signal, art) {
     const night=still?1:ease(.86,1.78,t)*ease(6.98,6.06,t);
     if (night>0) {
       c.globalAlpha=night;
-      c.drawImage(art.dusk,0,0,w,h);
+      // Crop around the horizon so the original stars stay round on tall screens.
+      const sw=Math.min(art.dusk.width,art.dusk.height*w/h);
+      c.drawImage(art.dusk,(art.dusk.width-sw)*.5,0,sw,art.dusk.height,0,0,w,h);
       c.globalAlpha=1;
       if (!still || t>.28) fireworks(c,w,h,still?5.94:t,bursts);
     }
